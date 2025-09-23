@@ -1,0 +1,92 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: trivy-postgres
+    environment:
+      POSTGRES_DB: trivy_scanner
+      POSTGRES_USER: trivy
+      POSTGRES_PASSWORD: trivy_dev_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trivy -d trivy_scanner"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - trivy-network
+
+  scanner:
+    build:
+      context: .
+      dockerfile: ./docker/scanner/Dockerfile
+    container_name: trivy-scanner
+    environment:
+      - DATABASE_URL=postgresql://trivy:trivy_dev_pass@postgres:5432/trivy_scanner
+      - API_ENABLED=true
+      - API_URL=http://api:3001
+      - TRIVY=/usr/local/bin/trivy
+      - NODE_ENV=production
+    volumes:
+      - ./config:/app/config
+      - trivy_cache:/tmp/trivy
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks:
+      - trivy-network
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: ./docker/api/Dockerfile
+    container_name: trivy-api
+    environment:
+      - DATABASE_URL=postgresql://trivy:trivy_dev_pass@postgres:5432/trivy_scanner
+      - PORT=3001
+      - NODE_ENV=production
+      - TEAMS_WEBHOOK_URL=${TEAMS_WEBHOOK_URL:-}
+      - DASHBOARD_URL=http://localhost:3000
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - trivy-network
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: ./docker/dashboard/Dockerfile
+    container_name: trivy-dashboard
+    ports:
+      - "3000:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - trivy-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  trivy_cache:
+
+networks:
+  trivy-network:
+    driver: bridge

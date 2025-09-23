@@ -1,0 +1,75 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import compression from 'compression';
+import rateLimit from 'express-rate-limit';
+import dotenv from 'dotenv';
+
+import { errorHandler } from './middleware/errorHandler';
+import vulnerabilitiesRouter from './routes/vulnerabilities';
+import escalationsRouter from './routes/escalations';
+import dashboardRouter from './routes/dashboard';
+import scansRouter from './routes/scans';
+import teamsRouter from './routes/teams';
+import scanIngestRouter from './routes/scanIngest';
+import logger from './utils/logger';
+
+dotenv.config();
+
+const app = express();
+
+app.use(helmet());
+app.use(compression());
+app.use(cors({
+  origin: process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3000'],
+  credentials: true
+}));
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 1000,
+  message: 'Too many requests from this IP',
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+app.use(limiter);
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+app.use((req, res, next) => {
+  logger.info('API Request', {
+    method: req.method,
+    url: req.url,
+    ip: req.ip,
+    userAgent: req.get('User-Agent')
+  });
+  next();
+});
+
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    service: 'trivy-api',
+    version: process.env.npm_package_version || '1.0.0'
+  });
+});
+
+app.use('/api/v1/vulnerabilities', vulnerabilitiesRouter);
+app.use('/api/v1/escalations', escalationsRouter);
+app.use('/api/v1/dashboard', dashboardRouter);
+app.use('/api/v1/scans', scansRouter);
+app.use('/api/v1/teams', teamsRouter);
+app.use('/api/v1/scans', scanIngestRouter);
+
+app.use('*', (req, res) => {
+  res.status(404).json({
+    error: 'Route not found',
+    path: req.originalUrl
+  });
+});
+
+app.use(errorHandler);
+
+export default app;

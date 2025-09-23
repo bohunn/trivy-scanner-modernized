@@ -1,0 +1,58 @@
+{
+  "name": "trivy-scanner-modernized",
+  "version": "1.0.0",
+  "description": "Enterprise-ready vulnerability management platform built on Trivy scanner with microservices architecture",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/username/trivy-scanner-modernized.git"
+  },
+  "author": "Your Name <your.email@company.com>",
+  "license": "MIT",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "install:all": "npm install && npm run install:packages",
+    "install:packages": "npm install --workspaces",
+    "build": "npm run build --workspaces",
+    "build:scanner": "npm run build --workspace=packages/scanner",
+    "build:api": "npm run build --workspace=packages/api",
+    "build:dashboard": "npm run build --workspace=packages/dashboard",
+    "dev:scanner": "npm run dev --workspace=packages/scanner",
+    "dev:api": "npm run dev --workspace=packages/api",
+    "dev:dashboard": "npm run dev --workspace=packages/dashboard",
+    "test": "npm run test --workspaces",
+    "test:coverage": "npm run test:coverage --workspaces",
+    "lint": "npm run lint --workspaces",
+    "lint:fix": "npm run lint:fix --workspaces",
+    "clean": "npm run clean --workspaces && rm -rf node_modules",
+    "type-check": "npm run build",
+    "docker:build": "docker-compose build",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f"
+  },
+  "devDependencies": {
+    "@types/node": "^22.8.0",
+    "typescript": "^5.9.2",
+    "ts-node": "^10.9.2",
+    "nodemon": "^3.1.7",
+    "prettier": "^3.3.3"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "keywords": [
+    "trivy",
+    "vulnerability-scanner",
+    "security",
+    "kubernetes",
+    "microservices",
+    "nodejs",
+    "react",
+    "typescript",
+    "postgresql"
+  ]
+}

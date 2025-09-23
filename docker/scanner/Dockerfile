@@ -1,0 +1,39 @@
+FROM node:22-alpine AS base
+WORKDIR /app
+
+RUN apk add --no-cache \
+    curl \
+    ca-certificates \
+    && rm -rf /var/cache/apk/*
+
+ARG TRIVY_VERSION=0.56.1
+RUN curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v${TRIVY_VERSION}
+
+FROM base AS deps
+COPY package.json package-lock.json ./
+COPY packages/scanner/package.json ./packages/scanner/
+RUN npm ci --only=production && npm cache clean --force
+
+FROM base AS build
+COPY package.json package-lock.json ./
+COPY packages/scanner/package.json ./packages/scanner/
+RUN npm ci
+
+COPY tsconfig.json ./
+COPY packages/scanner/ ./packages/scanner/
+RUN npm run build:scanner
+
+FROM base AS runtime
+RUN addgroup -g 1001 -S nodejs
+RUN adduser -S trivy -u 1001
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/packages/scanner/node_modules ./packages/scanner/node_modules
+COPY --from=build /app/packages/scanner/dist ./packages/scanner/dist
+COPY packages/scanner/package.json ./packages/scanner/
+
+USER trivy
+
+EXPOSE 3002
+
+CMD ["node", "packages/scanner/dist/index.js"]

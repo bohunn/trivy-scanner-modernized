@@ -1,0 +1,73 @@
+import { Request, Response, NextFunction } from 'express';
+import Joi from 'joi';
+
+export const validateQuery = (schema: Joi.ObjectSchema) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const { error } = schema.validate(req.query);
+    if (error) {
+      return res.status(400).json({
+        error: 'Validation error',
+        details: error.details.map(detail => detail.message)
+      });
+    }
+    next();
+  };
+};
+
+export const validateBody = (schema: Joi.ObjectSchema) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const { error } = schema.validate(req.body);
+    if (error) {
+      return res.status(400).json({
+        error: 'Validation error',
+        details: error.details.map(detail => detail.message)
+      });
+    }
+    next();
+  };
+};
+
+export const validateParams = (schema: Joi.ObjectSchema) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const { error } = schema.validate(req.params);
+    if (error) {
+      return res.status(400).json({
+        error: 'Validation error',
+        details: error.details.map(detail => detail.message)
+      });
+    }
+    next();
+  };
+};
+
+export const vulnerabilityListSchema = Joi.object({
+  severity: Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')),
+  status: Joi.array().items(Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')),
+  namespace: Joi.string(),
+  scanner_type: Joi.string(),
+  search: Joi.string(),
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(100).default(50),
+  sort_by: Joi.string().valid('severity', 'first_detected', 'last_seen', 'cve_id').default('first_detected'),
+  sort_order: Joi.string().valid('asc', 'desc').default('desc')
+});
+
+export const idParamSchema = Joi.object({
+  id: Joi.number().integer().min(1).required()
+});
+
+export const updateStatusSchema = Joi.object({
+  status: Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk').required()
+});
+
+export const commentSchema = Joi.object({
+  comment: Joi.string().min(1).max(2000).required(),
+  comment_type: Joi.string().valid('triage', 'escalation', 'resolution').required(),
+  author: Joi.string().min(1).max(100).required()
+});
+
+export const escalationSchema = Joi.object({
+  escalation_level: Joi.number().integer().min(1).max(5).required(),
+  escalated_by: Joi.string().max(100),
+  reason: Joi.string().max(500)
+});
