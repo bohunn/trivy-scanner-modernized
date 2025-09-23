@@ -20,8 +20,9 @@ COPY packages/scanner/package.json ./packages/scanner/
 RUN npm ci
 
 COPY tsconfig.json ./
-COPY packages/scanner/ ./packages/scanner/
-RUN npm run build:scanner
+COPY packages/scanner/src ./packages/scanner/src
+COPY packages/scanner/tsconfig.json ./packages/scanner/
+RUN cd packages/scanner && npx tsc && ls -la dist/
 
 FROM base AS runtime
 RUN addgroup -g 1001 -S nodejs
