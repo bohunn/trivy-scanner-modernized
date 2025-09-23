@@ -11,10 +11,12 @@ data:
       staging: "staging"
       development: "dev"
     registries:
-      registry.gitlab.com: "gitlab-ci-token"
-      your-private-registry.com: "your-username"
-      gcr.io: "_json_key"
-      docker.io: "your-dockerhub-username"
+      # Any registry can be configured with any name you choose
+      # The key is the registry hostname, value is the username
+      "my-gitlab": "gitlab-ci-token"
+      "company-registry": "service-account"
+      "backup-registry": "backup-user"
+      "docker-hub": "my-dockerhub-user"
     scanSettings:
       severity: "CRITICAL,HIGH"
       timeout: "30m"
@@ -30,7 +32,16 @@ type: Opaque
 data:
   # Base64 encoded registry passwords/tokens
   # To encode: echo -n "your-password" | base64
-  registry.gitlab.com: eW91ci1naXRsYWItdG9rZW4=  # your-gitlab-token
-  your-private-registry.com: eW91ci1wYXNzd29yZA==  # your-password
-  gcr.io: eW91ci1zZXJ2aWNlLWFjY291bnQtanNvbg==     # your-service-account-json
-  docker.io: eW91ci1kb2NrZXJodWItcGFzc3dvcmQ=      # your-dockerhub-password
+  #
+  # The scanner supports multiple environment variable patterns for each registry:
+  # 1. Direct registry name (with special chars replaced by underscores)
+  # 2. REGISTRY_AUTH_ prefix + normalized name
+  # 3. REGISTRY_ prefix + base64 encoded name
+  # 4. Direct registry name as-is
+  #
+  # Examples for registry "my-gitlab":
+  MY_GITLAB: eW91ci1naXRsYWItdG9rZW4=              # Pattern 1: normalized name
+  REGISTRY_AUTH_MY_GITLAB: eW91ci1naXRsYWItdG9rZW4= # Pattern 2: with prefix
+  company-registry: eW91ci1jb21wYW55LXBhc3N3b3Jk    # Pattern 4: direct name
+  backup-registry: eW91ci1iYWNrdXAtcGFzc3dvcmQ=     # Any registry name works
+  docker-hub: eW91ci1kb2NrZXJodWItcGFzc3dvcmQ=      # Flexible naming

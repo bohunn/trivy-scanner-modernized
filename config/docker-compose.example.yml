@@ -1,0 +1,167 @@
+# Example Docker Compose Configuration
+# This file demonstrates how to deploy the Trivy Scanner with flexible registry authentication
+
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: trivy-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-trivy_scanner}
+      POSTGRES_USER: ${POSTGRES_USER:-trivy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5433:5432"  # Using 5433 to avoid conflicts with local PostgreSQL
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-trivy} -d ${POSTGRES_DB:-trivy_scanner}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - trivy-network
+    restart: unless-stopped
+
+  scanner:
+    image: bohunn/trivy-scanner-modernized-scanner:latest
+    container_name: trivy-scanner
+    environment:
+      # Core configuration
+      - DATABASE_URL=${DATABASE_URL}
+      - API_ENABLED=${API_ENABLED:-true}
+      - API_URL=${API_URL:-http://api:3001}
+      - TRIVY=${TRIVY:-/usr/local/bin/trivy}
+      - NODE_ENV=${NODE_ENV:-production}
+      - SCANNER_CONFIG_PATH=/app/config/config.yaml
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+
+      # Scheduler configuration
+      - SCHEDULE=${SCHEDULE:-0 0 * * * *}
+      - TIMEZONE=${TIMEZONE:-Europe/Zurich}
+
+      # Flexible registry authentication - use ANY registry names!
+      # Example 1: GitLab Container Registry
+      - MY_GITLAB=${MY_GITLAB:-}
+
+      # Example 2: Company Nexus Registry
+      - COMPANY_NEXUS=${COMPANY_NEXUS:-}
+
+      # Example 3: AWS ECR
+      - AWS_ECR_PROD=${AWS_ECR_PROD:-}
+      - AWS_ECR_STAGING=${AWS_ECR_STAGING:-}
+
+      # Example 4: Google Container Registry
+      - GCR_PRODUCTION=${GCR_PRODUCTION:-}
+
+      # Example 5: Docker Hub
+      - DOCKERHUB=${DOCKERHUB:-}
+
+      # Example 6: Harbor Registry
+      - HARBOR_REGISTRY=${HARBOR_REGISTRY:-}
+
+      # Example 7: Azure Container Registry
+      - ACR_PROD=${ACR_PROD:-}
+
+      # Example 8: Custom/Private registries
+      - BACKUP_REGISTRY=${BACKUP_REGISTRY:-}
+      - LEGACY_REGISTRY=${LEGACY_REGISTRY:-}
+
+      # Add more registries as needed - no limits!
+      # - YOUR_CUSTOM_REGISTRY=${YOUR_CUSTOM_REGISTRY:-}
+      # - ANOTHER_REGISTRY=${ANOTHER_REGISTRY:-}
+
+    volumes:
+      - ./config:/app/config:ro
+      - trivy_cache:/tmp/trivy
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks:
+      - trivy-network
+    restart: unless-stopped
+
+  api:
+    image: bohunn/trivy-scanner-modernized-api:latest
+    container_name: trivy-api
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - PORT=${PORT:-3001}
+      - NODE_ENV=${NODE_ENV:-production}
+      - TEAMS_WEBHOOK_URL=${TEAMS_WEBHOOK_URL:-}
+      - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:3000}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - trivy-network
+    restart: unless-stopped
+
+  dashboard:
+    image: bohunn/trivy-scanner-modernized-dashboard:latest
+    container_name: trivy-dashboard
+    environment:
+      - VITE_API_URL=${VITE_API_URL:-http://localhost:3001}
+      - VITE_REFRESH_INTERVAL=${VITE_REFRESH_INTERVAL:-30000}
+    ports:
+      - "3000:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - trivy-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  trivy_cache:
+    driver: local
+
+networks:
+  trivy-network:
+    driver: bridge
+
+# =============================================================================
+# Usage Instructions:
+# =============================================================================
+#
+# 1. Copy .env.example to .env and customize your configuration:
+#    cp .env.example .env
+#
+# 2. Edit the .env file with your specific values:
+#    - Set secure database password
+#    - Configure registry authentication
+#    - Set Teams webhook URL (optional)
+#
+# 3. Start the services:
+#    docker-compose -f docker-compose.example.yml up -d
+#
+# 4. Check service health:
+#    docker-compose -f docker-compose.example.yml ps
+#    curl http://localhost:3001/health
+#    curl http://localhost:3000
+#
+# 5. View logs:
+#    docker-compose -f docker-compose.example.yml logs -f scanner
+#    docker-compose -f docker-compose.example.yml logs -f api
+#
+# 6. Stop services:
+#    docker-compose -f docker-compose.example.yml down
+#
+# 7. Clean up (including volumes):
+#    docker-compose -f docker-compose.example.yml down -v
+#
+# =============================================================================

@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: trivy
       POSTGRES_PASSWORD: trivy_dev_pass
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -22,11 +22,11 @@ services:
       - trivy-network
 
   scanner:
-    image: bohunn/trivy-scanner-modernized-scanner:latest
+    # image: bohunn/trivy-scanner-modernized-scanner:latest
     # Uncomment to build locally:
-    # build:
-    #   context: .
-    #   dockerfile: ./docker/scanner/Dockerfile
+    build:
+      context: .
+      dockerfile: ./docker/scanner/Dockerfile
     container_name: trivy-scanner
     environment:
       - DATABASE_URL=postgresql://trivy:trivy_dev_pass@postgres:5432/trivy_scanner
@@ -47,11 +47,11 @@ services:
     restart: unless-stopped
 
   api:
-    image: bohunn/trivy-scanner-modernized-api:latest
+    # image: bohunn/trivy-scanner-modernized-api:latest
     # Uncomment to build locally:
-    # build:
-    #   context: .
-    #   dockerfile: ./docker/api/Dockerfile
+    build:
+      context: .
+      dockerfile: ./docker/api/Dockerfile
     container_name: trivy-api
     environment:
       - DATABASE_URL=postgresql://trivy:trivy_dev_pass@postgres:5432/trivy_scanner

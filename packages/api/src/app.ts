@@ -63,7 +63,7 @@ app.use('/api/v1/scans', scansRouter);
 app.use('/api/v1/teams', teamsRouter);
 app.use('/api/v1/scans', scanIngestRouter);
 
-app.use('*', (req, res) => {
+app.use((req, res) => {
   res.status(404).json({
     error: 'Route not found',
     path: req.originalUrl

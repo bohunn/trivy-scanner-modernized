@@ -1,0 +1,53 @@
+# Trivy Scanner Configuration
+# This file demonstrates flexible registry configuration where you can use ANY registry names
+
+namespaces:
+  # Map friendly names to actual Kubernetes namespace names
+  production: "prod"
+  staging: "staging"
+  development: "dev"
+  testing: "test"
+
+registries:
+  # You can use ANY registry names here - these are just examples
+  # The key is your custom name, the value is the username for authentication
+
+  # GitLab Container Registry
+  "my-gitlab": "gitlab-ci-token"
+
+  # Company private registry
+  "company-nexus": "service-account"
+
+  # AWS ECR
+  "aws-ecr-prod": "AWS"
+  "aws-ecr-staging": "AWS"
+
+  # Google Container Registry
+  "gcr-production": "_json_key"
+
+  # Docker Hub
+  "dockerhub": "my-dockerhub-username"
+
+  # Harbor registry
+  "harbor-registry": "admin"
+
+  # Azure Container Registry
+  "acr-prod": "acr-service-principal"
+
+  # Custom/Private registries
+  "backup-registry": "backup-user"
+  "legacy-registry": "legacy-service"
+
+scanSettings:
+  # Vulnerability severity levels to scan for
+  severity: "CRITICAL,HIGH,MEDIUM"
+
+  # Timeout for individual scans
+  timeout: "30m"
+
+  # Skip Trivy database updates (useful for air-gapped environments)
+  skipDbUpdate: false
+
+  # Additional scan options
+  skipFiles: "*.test,*/test/*"
+  skipDirs: "/tmp,/var/tmp"

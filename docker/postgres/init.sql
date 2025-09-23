@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS vulnerabilities (
     severity VARCHAR(50) NOT NULL,
     title TEXT,
     description TEXT,
-    references TEXT[],
+    "references" TEXT[],
     cvss_score DECIMAL(3,1),
     cvss_vector VARCHAR(255),
     status VARCHAR(50) DEFAULT 'new',
@@ -68,11 +68,14 @@ CREATE TABLE IF NOT EXISTS escalations (
 CREATE TABLE IF NOT EXISTS scans (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     namespace VARCHAR(255),
+    scan_label VARCHAR(255),
     status VARCHAR(50) NOT NULL DEFAULT 'running',
     vulnerabilities_found INTEGER DEFAULT 0,
     started_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMP WITH TIME ZONE,
     error_message TEXT,
+    trivy_version VARCHAR(50),
+    scan_config JSONB,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

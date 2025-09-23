@@ -116,11 +116,12 @@ kubectl create secret generic trivy-app-secret \
   --namespace=trivy-scanner
 
 # Create registry authentication secrets
+# You can use ANY registry names - not limited to specific registries
 kubectl create secret generic trivy-registry-auth \
-  --from-literal=registry.gitlab.com=your-gitlab-token \
-  --from-literal=your-private-registry.com=your-password \
-  --from-literal=gcr.io=your-service-account-json \
-  --from-literal=docker.io=your-dockerhub-password \
+  --from-literal=my-gitlab=your-gitlab-token \
+  --from-literal=company-registry=your-company-password \
+  --from-literal=backup-registry=your-backup-token \
+  --from-literal=docker-hub=your-dockerhub-password \
   --namespace=trivy-scanner
 ```
 
@@ -135,26 +136,40 @@ kubectl apply -f k8s/ -n trivy-scanner
 
 ### Registry Configuration
 
-The scanner supports authentication with multiple container registries. Configure registries in the `trivy-scanner-config` ConfigMap:
+The scanner supports authentication with **ANY container registries** - you are not limited to specific registry providers. Configure registries in the `trivy-scanner-config` ConfigMap using any names you choose:
 
 ```yaml
 namespaces:
   production: "prod"
   staging: "staging"
 registries:
-  registry.gitlab.com: "gitlab-ci-token"
-  your-private-registry.com: "your-username"
-  gcr.io: "_json_key"
-  docker.io: "your-dockerhub-username"
+  # Use ANY registry names - these are just examples
+  "my-gitlab": "gitlab-ci-token"
+  "company-nexus": "service-account"
+  "aws-ecr-prod": "AWS"
+  "harbor-registry": "admin"
+  "custom-registry": "my-username"
 ```
 
-Registry passwords/tokens are stored in the `trivy-registry-auth` Secret. To update registry credentials:
+Registry passwords/tokens are stored in the `trivy-registry-auth` Secret using flexible environment variable patterns. The scanner automatically tries multiple naming patterns:
+
+1. **Direct name** (normalized): `MY_GITLAB`, `COMPANY_NEXUS`
+2. **Prefixed**: `REGISTRY_AUTH_MY_GITLAB`, `REGISTRY_AUTH_COMPANY_NEXUS`
+3. **Base64 encoded**: `REGISTRY_<base64_name>`
+4. **Exact match**: `my-gitlab`, `company-nexus`
+
+To update registry credentials:
 
 ```bash
-# Update individual registry passwords
+# Update any registry password using the registry name
 kubectl patch secret trivy-registry-auth -n trivy-scanner \
   --type='json' \
-  -p='[{"op": "replace", "path": "/data/registry.gitlab.com", "value":"'$(echo -n "new-token" | base64)'"}]'
+  -p='[{"op": "replace", "path": "/data/my-gitlab", "value":"'$(echo -n "new-token" | base64)'"}]'
+
+# Or using normalized name pattern
+kubectl patch secret trivy-registry-auth -n trivy-scanner \
+  --type='json' \
+  -p='[{"op": "replace", "path": "/data/MY_GITLAB", "value":"'$(echo -n "new-token" | base64)'"}]'
 ```
 
 ### Kubernetes Manifests

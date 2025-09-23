@@ -9,6 +9,7 @@ const logger = winston.createLogger({
   ),
   defaultMeta: { service: 'trivy-scanner' },
   transports: [
+    // Always add console transport for Docker containers
     new winston.transports.Console({
       format: winston.format.combine(
         winston.format.colorize(),
@@ -18,9 +19,26 @@ const logger = winston.createLogger({
   ]
 });
 
-if (process.env.NODE_ENV === 'production') {
-  logger.add(new winston.transports.File({ filename: 'error.log', level: 'error' }));
-  logger.add(new winston.transports.File({ filename: 'combined.log' }));
+// Add file transports only if logs directory is writable
+const logsDir = process.env.LOGS_DIR || '/tmp/logs';
+try {
+  // Try to create logs directory if it doesn't exist
+  const fs = require('fs');
+  if (!fs.existsSync(logsDir)) {
+    fs.mkdirSync(logsDir, { recursive: true });
+  }
+
+  // Add file transports if logs directory is accessible
+  logger.add(new winston.transports.File({
+    filename: `${logsDir}/error.log`,
+    level: 'error'
+  }));
+  logger.add(new winston.transports.File({
+    filename: `${logsDir}/combined.log`
+  }));
+} catch (error) {
+  // If logs directory can't be created, just use console logging
+  logger.warn('Could not create logs directory, using console logging only:', error instanceof Error ? error.message : String(error));
 }
 
 export default logger;

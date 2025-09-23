@@ -25,9 +25,23 @@ export class TrivyService {
   }
 
   private createDirIfNotExists(dir: string): void {
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-      logger.info(`Created directory: ${dir}`);
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+        logger.info(`Created directory: ${dir}`);
+      }
+    } catch (error) {
+      logger.warn(`Could not create directory ${dir}, will try to use existing or fallback:`, error instanceof Error ? error.message : String(error));
+      // Try to create a fallback directory in a location we have write access to
+      const fallbackDir = dir.replace('/tmp/trivy', '/tmp');
+      try {
+        if (!fs.existsSync(fallbackDir)) {
+          fs.mkdirSync(fallbackDir, { recursive: true, mode: 0o755 });
+          logger.info(`Created fallback directory: ${fallbackDir}`);
+        }
+      } catch (fallbackError) {
+        logger.error(`Could not create fallback directory ${fallbackDir}:`, fallbackError instanceof Error ? fallbackError.message : String(fallbackError));
+      }
     }
   }
 
