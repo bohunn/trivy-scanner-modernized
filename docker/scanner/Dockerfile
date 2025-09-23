@@ -28,7 +28,6 @@ RUN addgroup -g 1001 -S nodejs
 RUN adduser -S trivy -u 1001
 
 COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/packages/scanner/node_modules ./packages/scanner/node_modules
 COPY --from=build /app/packages/scanner/dist ./packages/scanner/dist
 COPY packages/scanner/package.json ./packages/scanner/
 

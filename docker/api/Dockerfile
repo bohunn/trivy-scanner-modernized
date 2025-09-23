@@ -25,7 +25,6 @@ RUN addgroup -g 1001 -S nodejs
 RUN adduser -S trivy -u 1001
 
 COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/packages/api/node_modules ./packages/api/node_modules
 COPY --from=build /app/packages/api/dist ./packages/api/dist
 COPY packages/api/package.json ./packages/api/
 
