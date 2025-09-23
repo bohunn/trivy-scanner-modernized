@@ -22,9 +22,11 @@ services:
       - trivy-network
 
   scanner:
-    build:
-      context: .
-      dockerfile: ./docker/scanner/Dockerfile
+    image: bohunn/trivy-scanner-modernized-scanner:latest
+    # Uncomment to build locally:
+    # build:
+    #   context: .
+    #   dockerfile: ./docker/scanner/Dockerfile
     container_name: trivy-scanner
     environment:
       - DATABASE_URL=postgresql://trivy:trivy_dev_pass@postgres:5432/trivy_scanner
@@ -45,9 +47,11 @@ services:
     restart: unless-stopped
 
   api:
-    build:
-      context: .
-      dockerfile: ./docker/api/Dockerfile
+    image: bohunn/trivy-scanner-modernized-api:latest
+    # Uncomment to build locally:
+    # build:
+    #   context: .
+    #   dockerfile: ./docker/api/Dockerfile
     container_name: trivy-api
     environment:
       - DATABASE_URL=postgresql://trivy:trivy_dev_pass@postgres:5432/trivy_scanner
@@ -70,9 +74,11 @@ services:
     restart: unless-stopped
 
   dashboard:
-    build:
-      context: .
-      dockerfile: ./docker/dashboard/Dockerfile
+    image: bohunn/trivy-scanner-modernized-dashboard:latest
+    # Uncomment to build locally:
+    # build:
+    #   context: .
+    #   dockerfile: ./docker/dashboard/Dockerfile
     container_name: trivy-dashboard
     ports:
       - "3000:80"

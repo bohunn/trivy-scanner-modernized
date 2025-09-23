@@ -70,7 +70,7 @@ spec:
       serviceAccountName: trivy-scanner
       containers:
       - name: scanner
-        image: trivy-scanner/scanner:latest
+        image: bohunn/trivy-scanner-modernized-scanner:latest
         env:
         - name: DATABASE_URL
           valueFrom:
