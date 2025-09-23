@@ -114,11 +114,47 @@ kubectl create secret generic trivy-app-secret \
   --from-literal=DATABASE_URL=postgresql://trivy:your_secure_password@trivy-postgres:5432/trivy_scanner \
   --from-literal=TEAMS_WEBHOOK_URL=your_teams_webhook_url \
   --namespace=trivy-scanner
+
+# Create registry authentication secrets
+kubectl create secret generic trivy-registry-auth \
+  --from-literal=registry.gitlab.com=your-gitlab-token \
+  --from-literal=your-private-registry.com=your-password \
+  --from-literal=gcr.io=your-service-account-json \
+  --from-literal=docker.io=your-dockerhub-password \
+  --namespace=trivy-scanner
 ```
 
 3. Apply manifests:
 ```bash
+# Apply configuration and secrets first
+kubectl apply -f k8s/scanner-config.yaml -n trivy-scanner
+
+# Then apply all other manifests
 kubectl apply -f k8s/ -n trivy-scanner
+```
+
+### Registry Configuration
+
+The scanner supports authentication with multiple container registries. Configure registries in the `trivy-scanner-config` ConfigMap:
+
+```yaml
+namespaces:
+  production: "prod"
+  staging: "staging"
+registries:
+  registry.gitlab.com: "gitlab-ci-token"
+  your-private-registry.com: "your-username"
+  gcr.io: "_json_key"
+  docker.io: "your-dockerhub-username"
+```
+
+Registry passwords/tokens are stored in the `trivy-registry-auth` Secret. To update registry credentials:
+
+```bash
+# Update individual registry passwords
+kubectl patch secret trivy-registry-auth -n trivy-scanner \
+  --type='json' \
+  -p='[{"op": "replace", "path": "/data/registry.gitlab.com", "value":"'$(echo -n "new-token" | base64)'"}]'
 ```
 
 ### Kubernetes Manifests

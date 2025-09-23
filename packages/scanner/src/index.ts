@@ -1,9 +1,7 @@
 import * as dotenv from 'dotenv';
-import * as fs from 'fs';
-import YAML from 'yaml';
 import { ScanService } from './services/scanService';
 import { SchedulerService } from './services/schedulerService';
-import { ScanConfig } from './types';
+import { ConfigService } from './services/configService';
 import logger from './utils/logger';
 
 // Load environment variables
@@ -21,11 +19,15 @@ class TrivyScannerApp {
     try {
       logger.info('Starting Trivy Scanner Service...');
 
-      // Load configuration
-      const config = await this.loadConfiguration();
+      // Load and validate configuration
+      const configService = ConfigService.getInstance();
+      const config = configService.loadConfig();
+
+      logger.info(`Configuration loaded. Namespaces: ${Object.keys(config.namespaces).join(', ') || 'none'}`);
+      logger.info(`Registries: ${Object.keys(config.registries).join(', ') || 'none'}`);
 
       // Initialize scheduler
-      this.schedulerService = new SchedulerService(this.scanService, config);
+      this.schedulerService = new SchedulerService(this.scanService);
 
       // Start scheduled scanning
       this.schedulerService.start();
@@ -41,69 +43,6 @@ class TrivyScannerApp {
     }
   }
 
-  private async loadConfiguration(): Promise<ScanConfig> {
-    const scanConfigPath = process.env.SCAN_CONFIG || '/scan_config.yaml';
-    const registryPasswordsPath = process.env.REGISTRY_PASSWORDS || '/registry_passwords.yaml';
-
-    logger.info(`Loading scan config from: ${scanConfigPath}`);
-    logger.info(`Loading registry passwords from: ${registryPasswordsPath}`);
-
-    try {
-      // Load main configuration
-      if (!fs.existsSync(scanConfigPath)) {
-        throw new Error(`Scan config file not found: ${scanConfigPath}`);
-      }
-
-      const configContent = fs.readFileSync(scanConfigPath, 'utf8');
-      const config = YAML.parse(configContent) as ScanConfig;
-
-      // Load registry passwords
-      if (!fs.existsSync(registryPasswordsPath)) {
-        logger.warn(`Registry passwords file not found: ${registryPasswordsPath}. Proceeding without registry authentication.`);
-        config.auths = {};
-      } else {
-        const authsContent = fs.readFileSync(registryPasswordsPath, 'utf8');
-        config.auths = YAML.parse(authsContent) || {};
-      }
-
-      // Validate configuration
-      this.validateConfiguration(config);
-
-      logger.info(`Configuration loaded successfully. Namespaces: ${Object.keys(config.namespaces).join(', ')}`);
-      logger.info(`Registries: ${Object.keys(config.registries).join(', ')}`);
-
-      return config;
-
-    } catch (error) {
-      logger.error('Failed to load configuration:', error);
-      throw error;
-    }
-  }
-
-  private validateConfiguration(config: ScanConfig): void {
-    if (!config.namespaces || Object.keys(config.namespaces).length === 0) {
-      throw new Error('No namespaces configured for scanning');
-    }
-
-    if (!config.registries) {
-      config.registries = {};
-      logger.warn('No registries configured');
-    }
-
-    if (!config.auths) {
-      config.auths = {};
-      logger.warn('No registry authentication configured');
-    }
-
-    // Validate namespace format
-    for (const [key, value] of Object.entries(config.namespaces)) {
-      if (!value || typeof value !== 'string') {
-        throw new Error(`Invalid namespace configuration for ${key}: ${value}`);
-      }
-    }
-
-    logger.info('Configuration validation passed');
-  }
 
   private setupGracefulShutdown(): void {
     const shutdown = async (signal: string) => {

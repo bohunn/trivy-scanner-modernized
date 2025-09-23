@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trivy-scanner-config
+  labels:
+    app: trivy-scanner
+data:
+  config.yaml: |
+    namespaces:
+      production: "prod"
+      staging: "staging"
+      development: "dev"
+    registries:
+      registry.gitlab.com: "gitlab-ci-token"
+      your-private-registry.com: "your-username"
+      gcr.io: "_json_key"
+      docker.io: "your-dockerhub-username"
+    scanSettings:
+      severity: "CRITICAL,HIGH"
+      timeout: "30m"
+      skipDbUpdate: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: trivy-registry-auth
+  labels:
+    app: trivy-scanner
+type: Opaque
+data:
+  # Base64 encoded registry passwords/tokens
+  # To encode: echo -n "your-password" | base64
+  registry.gitlab.com: eW91ci1naXRsYWItdG9rZW4=  # your-gitlab-token
+  your-private-registry.com: eW91ci1wYXNzd29yZA==  # your-password
+  gcr.io: eW91ci1zZXJ2aWNlLWFjY291bnQtanNvbg==     # your-service-account-json
+  docker.io: eW91ci1kb2NrZXJodWItcGFzc3dvcmQ=      # your-dockerhub-password

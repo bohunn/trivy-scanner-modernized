@@ -87,9 +87,34 @@ spec:
           value: "production"
         - name: SCAN_INTERVAL
           value: "3600000"
+        - name: SCANNER_CONFIG_PATH
+          value: "/app/config/config.yaml"
+        # Registry auth environment variables
+        - name: REGISTRY_GITLAB_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: trivy-registry-auth
+              key: registry.gitlab.com
+        - name: REGISTRY_PRIVATE_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: trivy-registry-auth
+              key: your-private-registry.com
+        - name: REGISTRY_GCR_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: trivy-registry-auth
+              key: gcr.io
+        - name: REGISTRY_DOCKER_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: trivy-registry-auth
+              key: docker.io
         volumeMounts:
         - name: trivy-cache
           mountPath: /tmp/trivy
+        - name: scanner-config
+          mountPath: /app/config
         resources:
           requests:
             memory: "512Mi"
@@ -100,6 +125,9 @@ spec:
       volumes:
       - name: trivy-cache
         emptyDir: {}
+      - name: scanner-config
+        configMap:
+          name: trivy-scanner-config
 ---
 apiVersion: v1
 kind: Service

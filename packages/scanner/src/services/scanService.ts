@@ -1,6 +1,7 @@
 import { TrivyService } from './trivyService';
 import { Database } from '../models/database';
 import { ApiClient } from './apiClient';
+import { ConfigService } from './configService';
 import { ScanConfig, TrivyResult, TrivyResource, Vulnerability, Workload, VulnerabilityInstance } from '../types';
 import logger from '../utils/logger';
 
@@ -14,6 +15,18 @@ export class ScanService {
     this.trivyService = new TrivyService();
     this.database = new Database();
     this.apiClient = new ApiClient();
+  }
+
+  async performScheduledScan(label: string): Promise<void> {
+    const configService = ConfigService.getInstance();
+    const config = configService.loadConfig();
+
+    if (Object.keys(config.namespaces).length === 0) {
+      logger.warn('No namespaces configured for scanning');
+      return;
+    }
+
+    await this.performScan(label, config);
   }
 
   async performScan(label: string, config: ScanConfig): Promise<void> {

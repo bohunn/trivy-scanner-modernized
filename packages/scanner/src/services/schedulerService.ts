@@ -1,16 +1,13 @@
 import * as cron from 'node-cron';
 import { ScanService } from './scanService';
-import { ScanConfig } from '../types';
 import logger from '../utils/logger';
 
 export class SchedulerService {
   private scanService: ScanService;
-  private config: ScanConfig;
   private scheduledTask: cron.ScheduledTask | null = null;
 
-  constructor(scanService: ScanService, config: ScanConfig) {
+  constructor(scanService: ScanService) {
     this.scanService = scanService;
-    this.config = config;
   }
 
   start(): void {
@@ -25,7 +22,7 @@ export class SchedulerService {
     this.scheduledTask = cron.schedule(schedule, async () => {
       try {
         logger.info('Executing scheduled scan...');
-        await this.scanService.performScan('Scheduled', this.config);
+        await this.scanService.performScheduledScan('Scheduled');
       } catch (error) {
         logger.error('Scheduled scan failed:', error);
       }
@@ -52,7 +49,7 @@ export class SchedulerService {
   async triggerManualScan(label: string = 'Manual'): Promise<void> {
     try {
       logger.info(`Triggering manual scan: ${label}`);
-      await this.scanService.performScan(label, this.config);
+      await this.scanService.performScheduledScan(label);
     } catch (error) {
       logger.error('Manual scan failed:', error);
       throw error;
@@ -62,15 +59,10 @@ export class SchedulerService {
   private async performInitialScan(): Promise<void> {
     try {
       logger.info('Performing initial scan...');
-      await this.scanService.performScan('Initial', this.config);
+      await this.scanService.performScheduledScan('Initial');
     } catch (error) {
       logger.error('Initial scan failed:', error);
     }
-  }
-
-  updateConfig(newConfig: ScanConfig): void {
-    this.config = newConfig;
-    logger.info('Scanner configuration updated');
   }
 
   getScheduleInfo(): { schedule: string; timezone: string; isRunning: boolean } {
