@@ -112,10 +112,11 @@ export class TrivyService {
   }
 
   async loginToRegistry(registry: string, username: string, password: string): Promise<void> {
-    logger.info(`Performing registry login for "${registry}"`);
+    logger.info(`Setting up registry authentication for "${registry}"`);
 
     try {
-      const cmd = `${this.trivyBinary} registry login --username '${username}' --password-stdin ${registry}`;
+      // Use Docker CLI for registry login as Trivy relies on Docker credentials
+      const cmd = `docker login --username '${username}' --password-stdin ${registry}`;
       const child = exec(cmd);
 
       if (child.stdin) {
@@ -141,19 +142,19 @@ export class TrivyService {
       await new Promise((resolve, reject) => {
         child.on('close', (code) => {
           if (code === 0) {
-            logger.info(`Successfully logged in to ${registry}`);
+            logger.info(`Successfully authenticated with ${registry}`);
             resolve(void 0);
           } else {
-            logger.error(`Registry login failed for ${registry}: code ${code}`);
-            if (stderr) logger.error(`Registry login stderr: ${stderr.trim()}`);
-            if (stdout) logger.error(`Registry login stdout: ${stdout.trim()}`);
-            reject(new Error(`Registry login failed with code ${code}: ${stderr.trim() || stdout.trim()}`));
+            logger.error(`Registry authentication failed for ${registry}: code ${code}`);
+            if (stderr) logger.error(`Registry auth stderr: ${stderr.trim()}`);
+            if (stdout) logger.error(`Registry auth stdout: ${stdout.trim()}`);
+            reject(new Error(`Registry authentication failed with code ${code}: ${stderr.trim() || stdout.trim()}`));
           }
         });
         child.on('error', reject);
       });
     } catch (error) {
-      logger.error(`Failed to login to registry ${registry}:`, error);
+      logger.error(`Failed to authenticate with registry ${registry}:`, error);
       throw error;
     }
   }

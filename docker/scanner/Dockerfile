@@ -4,6 +4,7 @@ WORKDIR /app
 RUN apk add --no-cache \
     curl \
     ca-certificates \
+    docker-cli \
     && rm -rf /var/cache/apk/*
 
 # Install Trivy
