@@ -297,6 +297,20 @@ kubectl get pods -n trivy-scanner
 **📚 For detailed deployment instructions, see:**
 - [Legacy Deployment Guide](docs/LEGACY_DEPLOYMENT.md) - No ClusterRole approach
 - [Test Deployment](./k8s/test-legacy-deployment.sh) - Validation script
+- [Versioning Strategy](docs/VERSIONING.md) - Release management
+
+### Production Deployments
+
+For production, use specific version tags instead of `latest`:
+
+```bash
+# Update to specific version (recommended)
+./scripts/update-image-tags.sh v1.0.0
+kubectl apply -f k8s/
+
+# Check current versions
+kubectl get pods -n trivy-scanner -o jsonpath='{.items[*].spec.containers[*].image}'
+```
 
 ## 🤝 Contributing
 

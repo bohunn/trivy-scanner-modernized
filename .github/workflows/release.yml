@@ -15,19 +15,44 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    - name: Generate Release Notes
+      id: release_notes
+      run: |
+        VERSION=${{ github.ref_name }}
+        echo "VERSION=${VERSION}" >> $GITHUB_OUTPUT
+        echo "RELEASE_NAME=Trivy Scanner Modernized ${VERSION}" >> $GITHUB_OUTPUT
+
     - name: Create Release
-      uses: actions/create-release@v1
+      uses: softprops/action-gh-release@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
-        tag_name: ${{ github.ref }}
-        release_name: Release ${{ github.ref }}
+        tag_name: ${{ github.ref_name }}
+        name: ${{ steps.release_notes.outputs.RELEASE_NAME }}
         draft: false
-        prerelease: false
+        prerelease: ${{ contains(github.ref_name, '-') }}
+        generate_release_notes: true
         body: |
-          ## Trivy Scanner Modernized Release
+          ## 🚀 Trivy Scanner Modernized ${{ github.ref_name }}
 
-          Docker Images:
-          - `bohunn/trivy-scanner-modernized-scanner:${{ github.ref_name }}`
-          - `bohunn/trivy-scanner-modernized-api:${{ github.ref_name }}`
-          - `bohunn/trivy-scanner-modernized-dashboard:${{ github.ref_name }}`
+          ### 📦 Docker Images
+          - **Scanner**: `bohunn/trivy-scanner-modernized-scanner:${{ github.ref_name }}`
+          - **API**: `bohunn/trivy-scanner-modernized-api:${{ github.ref_name }}`
+          - **Dashboard**: `bohunn/trivy-scanner-modernized-dashboard:${{ github.ref_name }}`
+
+          ### 🚀 Quick Deploy
+          ```bash
+          # Update image tags in k8s manifests
+          sed -i 's/:latest/:${{ github.ref_name }}/g' k8s/*.yaml
+
+          # Create kubeconfig secret
+          ./k8s/create-kubeconfig-secret.sh trivy-scanner
+
+          # Deploy
+          kubectl apply -f k8s/
+          ```
+
+          ### 🔗 Links
+          - [📚 Legacy Deployment Guide](docs/LEGACY_DEPLOYMENT.md)
+          - [🧪 Test Script](k8s/test-legacy-deployment.sh)
+          - [📋 Full Changelog](https://github.com/bohunn/trivy-scanner-modernized/compare/v1.0.0...${{ github.ref_name }})
