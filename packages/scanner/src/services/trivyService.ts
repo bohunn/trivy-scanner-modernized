@@ -123,13 +123,31 @@ export class TrivyService {
         child.stdin.end();
       }
 
+      let stderr = '';
+      let stdout = '';
+
+      if (child.stderr) {
+        child.stderr.on('data', (data) => {
+          stderr += data.toString();
+        });
+      }
+
+      if (child.stdout) {
+        child.stdout.on('data', (data) => {
+          stdout += data.toString();
+        });
+      }
+
       await new Promise((resolve, reject) => {
         child.on('close', (code) => {
           if (code === 0) {
             logger.info(`Successfully logged in to ${registry}`);
             resolve(void 0);
           } else {
-            reject(new Error(`Registry login failed with code ${code}`));
+            logger.error(`Registry login failed for ${registry}: code ${code}`);
+            if (stderr) logger.error(`Registry login stderr: ${stderr.trim()}`);
+            if (stdout) logger.error(`Registry login stdout: ${stdout.trim()}`);
+            reject(new Error(`Registry login failed with code ${code}: ${stderr.trim() || stdout.trim()}`));
           }
         });
         child.on('error', reject);
@@ -172,7 +190,11 @@ export class TrivyService {
     for (const [registry, username] of Object.entries(config.registries)) {
       const password = config.auths[registry];
       if (password) {
-        await this.loginToRegistry(registry, username as string, password as string);
+        try {
+          await this.loginToRegistry(registry, username as string, password as string);
+        } catch (error) {
+          logger.warn(`Failed to login to registry ${registry}, continuing scan without registry authentication:`, error);
+        }
       } else {
         logger.warn(`No password found for registry ${registry}`);
       }

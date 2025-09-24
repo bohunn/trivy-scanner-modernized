@@ -1,53 +1,4 @@
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: trivy-scanner
-  labels:
-    app: trivy-scanner
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: trivy-scanner
-  labels:
-    app: trivy-scanner
-rules:
-- apiGroups: [""]
-  resources: ["pods", "services", "endpoints", "persistentvolumeclaims", "persistentvolumes", "nodes", "limitranges", "resourcequotas"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["apps"]
-  resources: ["deployments", "daemonsets", "replicasets", "statefulsets"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["batch"]
-  resources: ["jobs", "cronjobs"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["extensions", "networking.k8s.io"]
-  resources: ["ingresses", "networkpolicies"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["policy"]
-  resources: ["podsecuritypolicies"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["rbac.authorization.k8s.io"]
-  resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["storage.k8s.io"]
-  resources: ["storageclasses", "volumeattachments"]
-  verbs: ["get", "list", "watch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: trivy-scanner
-  labels:
-    app: trivy-scanner
-subjects:
-- kind: ServiceAccount
-  name: trivy-scanner
-  namespace: trivy-scanner
-roleRef:
-  kind: ClusterRole
-  name: trivy-scanner
-  apiGroup: rbac.authorization.k8s.io
+# RBAC removed - using kubectl context authentication like legacy version
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -67,7 +18,7 @@ spec:
       labels:
         app: trivy-scanner
     spec:
-      serviceAccountName: trivy-scanner
+      # No serviceAccountName - using kubeconfig authentication
       containers:
       - name: scanner
         image: bohunn/trivy-scanner-modernized-scanner:latest
@@ -91,6 +42,8 @@ spec:
           value: "/app/config/config.yaml"
         - name: REGISTRY_AUTH_PATH
           value: "/app/secrets/registry-auth"
+        - name: KUBECONFIG
+          value: "/app/kubeconfig/config"
         volumeMounts:
         - name: trivy-cache
           mountPath: /tmp/trivy
@@ -98,6 +51,9 @@ spec:
           mountPath: /app/config
         - name: registry-auth
           mountPath: /app/secrets/registry-auth
+          readOnly: true
+        - name: kubeconfig
+          mountPath: /app/kubeconfig
           readOnly: true
         resources:
           requests:
@@ -115,6 +71,9 @@ spec:
       - name: registry-auth
         secret:
           secretName: trivy-registry-auth
+      - name: kubeconfig
+        secret:
+          secretName: trivy-kubeconfig
 ---
 apiVersion: v1
 kind: Service

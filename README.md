@@ -279,11 +279,24 @@ See individual service READMEs for detailed deployment instructions:
 
 ### Kubernetes Deployment
 
-Kubernetes manifests available in `k8s/` directory:
+**⚠️ Important: Legacy-Style Deployment (No ClusterRole Required)**
+
+This deployment uses kubectl context authentication instead of ServiceAccount RBAC, making it suitable for environments where ClusterRole creation is restricted.
 
 ```bash
+# 1. Create kubeconfig secret (uses your current kubectl context)
+./k8s/create-kubeconfig-secret.sh trivy-scanner
+
+# 2. Deploy services
 kubectl apply -f k8s/
+
+# 3. Verify deployment
+kubectl get pods -n trivy-scanner
 ```
+
+**📚 For detailed deployment instructions, see:**
+- [Legacy Deployment Guide](docs/LEGACY_DEPLOYMENT.md) - No ClusterRole approach
+- [Test Deployment](./k8s/test-legacy-deployment.sh) - Validation script
 
 ## 🤝 Contributing
 
