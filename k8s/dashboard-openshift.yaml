@@ -1,0 +1,256 @@
+# OpenShift Route for Trivy Dashboard
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: trivy-dashboard
+  labels:
+    app: trivy-dashboard
+    app.kubernetes.io/name: trivy-dashboard
+    app.kubernetes.io/component: frontend
+  annotations:
+    description: "Route for Trivy Scanner Dashboard"
+    haproxy.router.openshift.io/timeout: "600s"
+    haproxy.router.openshift.io/proxy-protocol: "true"
+spec:
+  host: trivy-scanner.apps.your-cluster.domain.com  # Update with your OpenShift cluster domain
+  to:
+    kind: Service
+    name: trivy-dashboard
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
+---
+# OpenShift Route for Trivy API (backend)
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: trivy-api
+  labels:
+    app: trivy-api
+    app.kubernetes.io/name: trivy-api
+    app.kubernetes.io/component: backend
+  annotations:
+    description: "Route for Trivy Scanner API"
+    haproxy.router.openshift.io/timeout: "600s"
+spec:
+  host: trivy-api.apps.your-cluster.domain.com  # Update with your OpenShift cluster domain
+  path: /api
+  to:
+    kind: Service
+    name: trivy-api
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
+---
+# NetworkPolicy for Trivy Dashboard
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trivy-dashboard-netpol
+  labels:
+    app: trivy-dashboard
+    app.kubernetes.io/name: trivy-dashboard
+    app.kubernetes.io/component: frontend
+spec:
+  podSelector:
+    matchLabels:
+      app: trivy-dashboard
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Allow ingress from OpenShift Router
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: openshift-ingress
+    ports:
+    - protocol: TCP
+      port: 80
+  # Allow ingress from same namespace (for health checks)
+  - from:
+    - podSelector: {}
+    ports:
+    - protocol: TCP
+      port: 80
+  egress:
+  # Allow egress to Trivy API
+  - to:
+    - podSelector:
+        matchLabels:
+          app: trivy-api
+    ports:
+    - protocol: TCP
+      port: 3001
+  # Allow DNS resolution
+  - to: []
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+---
+# NetworkPolicy for Trivy API
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trivy-api-netpol
+  labels:
+    app: trivy-api
+    app.kubernetes.io/name: trivy-api
+    app.kubernetes.io/component: backend
+spec:
+  podSelector:
+    matchLabels:
+      app: trivy-api
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Allow ingress from OpenShift Router
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: openshift-ingress
+    ports:
+    - protocol: TCP
+      port: 3001
+  # Allow ingress from Trivy Dashboard
+  - from:
+    - podSelector:
+        matchLabels:
+          app: trivy-dashboard
+    ports:
+    - protocol: TCP
+      port: 3001
+  # Allow ingress from Trivy Scanner
+  - from:
+    - podSelector:
+        matchLabels:
+          app: trivy-scanner
+    ports:
+    - protocol: TCP
+      port: 3001
+  # Allow ingress from same namespace (for health checks)
+  - from:
+    - podSelector: {}
+    ports:
+    - protocol: TCP
+      port: 3001
+  egress:
+  # Allow egress to PostgreSQL
+  - to:
+    - podSelector:
+        matchLabels:
+          app: postgres
+    ports:
+    - protocol: TCP
+      port: 5432
+  # Allow DNS resolution
+  - to: []
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+---
+# NetworkPolicy for Trivy Scanner
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trivy-scanner-netpol
+  labels:
+    app: trivy-scanner
+    app.kubernetes.io/name: trivy-scanner
+    app.kubernetes.io/component: scanner
+spec:
+  podSelector:
+    matchLabels:
+      app: trivy-scanner
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Allow ingress from same namespace (for health checks)
+  - from:
+    - podSelector: {}
+    ports:
+    - protocol: TCP
+      port: 3002
+  egress:
+  # Allow egress to Trivy API
+  - to:
+    - podSelector:
+        matchLabels:
+          app: trivy-api
+    ports:
+    - protocol: TCP
+      port: 3001
+  # Allow egress to container registries
+  - to: []
+    ports:
+    - protocol: TCP
+      port: 443
+    - protocol: TCP
+      port: 80
+  # Allow egress to Kubernetes API
+  - to: []
+    ports:
+    - protocol: TCP
+      port: 6443
+    - protocol: TCP
+      port: 8443
+  # Allow DNS resolution
+  - to: []
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+---
+# NetworkPolicy for PostgreSQL
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-netpol
+  labels:
+    app: postgres
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Allow ingress from Trivy API
+  - from:
+    - podSelector:
+        matchLabels:
+          app: trivy-api
+    ports:
+    - protocol: TCP
+      port: 5432
+  # Allow ingress from same namespace (for health checks)
+  - from:
+    - podSelector: {}
+    ports:
+    - protocol: TCP
+      port: 5432
+  egress:
+  # Allow DNS resolution
+  - to: []
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53

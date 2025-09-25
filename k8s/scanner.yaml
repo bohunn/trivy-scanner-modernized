@@ -1,4 +1,4 @@
-# RBAC removed - using kubectl context authentication like legacy version
+# Legacy-style authentication - using kubectl context like legacy version
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -57,11 +57,11 @@ spec:
           readOnly: true
         resources:
           requests:
-            memory: "512Mi"
-            cpu: "200m"
-          limits:
             memory: "1Gi"
-            cpu: "1000m"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
       volumes:
       - name: trivy-cache
         emptyDir: {}
