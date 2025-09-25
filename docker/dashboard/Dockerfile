@@ -23,18 +23,23 @@ FROM nginx:alpine AS runtime
 # Create non-root user and set up writable directories for OpenShift compatibility
 RUN adduser -S -u 1001 -G nginx nginxuser && \
     mkdir -p /tmp/client_temp /tmp/proxy_temp_path /tmp/fastcgi_temp \
-             /tmp/uwsgi_temp /tmp/scgi_temp /var/cache/nginx && \
+             /tmp/uwsgi_temp /tmp/scgi_temp \
+             /var/cache/nginx/client_temp /var/cache/nginx/proxy_temp \
+             /var/cache/nginx/fastcgi_temp /var/cache/nginx/uwsgi_temp \
+             /var/cache/nginx/scgi_temp && \
     chown -R 1001:nginx /tmp/client_temp /tmp/proxy_temp_path /tmp/fastcgi_temp \
-                        /tmp/uwsgi_temp /tmp/scgi_temp /var/cache/nginx \
-                        /usr/share/nginx/html /var/log/nginx && \
+                        /tmp/uwsgi_temp /tmp/scgi_temp \
+                        /var/cache/nginx /var/log/nginx /usr/share/nginx/html && \
     chmod -R 755 /tmp/client_temp /tmp/proxy_temp_path /tmp/fastcgi_temp \
                   /tmp/uwsgi_temp /tmp/scgi_temp /var/cache/nginx
 
 COPY --from=build /app/packages/dashboard/dist /usr/share/nginx/html
 COPY docker/dashboard/nginx.conf /etc/nginx/nginx.conf
 
-# Fix permissions after copying
-RUN chown -R 1001:nginx /usr/share/nginx/html
+# Fix permissions after copying and disable problematic entrypoint scripts
+RUN chown -R 1001:nginx /usr/share/nginx/html && \
+    rm -f /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh && \
+    rm -f /docker-entrypoint.d/20-envsubst-on-templates.sh
 
 # Switch to non-root user
 USER 1001
