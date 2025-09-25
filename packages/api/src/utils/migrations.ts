@@ -69,6 +69,12 @@ export class MigrationService {
   }
 
   private static buildDatabaseUrl(): string {
+    // Use DATABASE_URL if available (common in cloud environments)
+    if (process.env.DATABASE_URL) {
+      return process.env.DATABASE_URL;
+    }
+
+    // Fallback to individual environment variables
     const host = process.env.DB_HOST || 'localhost';
     const port = process.env.DB_PORT || '5432';
     const database = process.env.DB_NAME || 'trivy_scanner';
