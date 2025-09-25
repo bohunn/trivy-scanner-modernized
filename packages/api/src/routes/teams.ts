@@ -16,26 +16,6 @@ const testNotificationSchema = Joi.object({
 router.post('/test',
   validateBody(testNotificationSchema),
   asyncHandler(async (req: any, res: any) => {
-    const testPayload = {
-      title: '🧪 Test Notification',
-      summary: req.body.message,
-      sections: [
-        {
-          activityTitle: 'API Test',
-          facts: [
-            {
-              name: 'Status',
-              value: 'Teams integration working'
-            },
-            {
-              name: 'Timestamp',
-              value: new Date().toISOString()
-            }
-          ]
-        }
-      ]
-    };
-
     try {
       const messageId = await teamsService.sendEscalationNotification(
         { id: 0, vulnerability_id: 0, escalation_level: 1, escalated_at: new Date(), status: 'pending' },

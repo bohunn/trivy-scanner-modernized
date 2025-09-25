@@ -1,7 +1,6 @@
 import { Pool, PoolClient } from 'pg';
 import {
   Vulnerability,
-  VulnerabilityInstance,
   Workload,
   Scan,
   Comment,
@@ -367,7 +366,6 @@ export class ApiDatabase {
   // Triage operations
   async getTriageReport(days: number, namespace?: string): Promise<any> {
     let newCvesResult;
-    let overdueResult;
 
     // Get new CVEs
     if (namespace) {
@@ -410,7 +408,7 @@ export class ApiDatabase {
     }
 
     // Get overdue resolutions - simplified for now
-    overdueResult = await this.query(`
+    const overdueResult = await this.query(`
       SELECT
         v.id,
         v.cve_id,
@@ -703,14 +701,11 @@ export class ApiDatabase {
     namespace?: string;
   }): Promise<any> {
     const { days, granularity, namespace } = options;
-    let dateFormat = 'YYYY-MM-DD';
     let dateGroup = `DATE(v.first_detected)`;
 
     if (granularity === 'weekly') {
-      dateFormat = 'YYYY-WW';
       dateGroup = `DATE_TRUNC('week', v.first_detected)`;
     } else if (granularity === 'monthly') {
-      dateFormat = 'YYYY-MM';
       dateGroup = `DATE_TRUNC('month', v.first_detected)`;
     }
 

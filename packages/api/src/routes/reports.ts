@@ -1,10 +1,6 @@
 import { Router } from 'express';
 import { ApiDatabase } from '../models/database';
-import {
-  validateQuery,
-  validateParams,
-  idParamSchema
-} from '../middleware/validation';
+import { validateQuery } from '../middleware/validation';
 import { asyncHandler } from '../middleware/errorHandler';
 import Joi from 'joi';
 

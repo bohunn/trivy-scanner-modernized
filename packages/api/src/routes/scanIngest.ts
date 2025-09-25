@@ -59,7 +59,7 @@ const scanIngestSchema = Joi.object({
 router.post('/ingest',
   validateBody(scanIngestSchema),
   asyncHandler(async (req: any, res: any) => {
-    const { scan, workloads, vulnerability_instances } = req.body;
+    const { scan, workloads } = req.body;
 
     try {
       // First, create the scan record
@@ -79,7 +79,7 @@ router.post('/ingest',
 
       const actualScanId = scanId.rows[0].id;
       let totalVulnerabilities = 0;
-      let totalWorkloads = workloads.length;
+      const totalWorkloads = workloads.length;
       let criticalVulns = 0;
 
       // Process workloads and their vulnerabilities
