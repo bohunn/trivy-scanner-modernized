@@ -1,4 +1,5 @@
 import winston from 'winston';
+import fs from 'fs';
 
 const logger = winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',
@@ -23,7 +24,6 @@ const logger = winston.createLogger({
 const logsDir = process.env.LOGS_DIR || '/tmp/logs';
 try {
   // Try to create logs directory if it doesn't exist
-  const fs = require('fs');
   if (!fs.existsSync(logsDir)) {
     fs.mkdirSync(logsDir, { recursive: true });
   }
