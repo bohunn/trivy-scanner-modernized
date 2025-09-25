@@ -1,0 +1,185 @@
+name: Build, Test & Deploy
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  IMAGE_NAME: bohunn/trivy-scanner-modernized
+  NODE_VERSION: 22.x
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package: [scanner, api, dashboard]
+      fail-fast: false
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Run linting
+      run: |
+        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"lint"' "packages/${{ matrix.package }}/package.json"; then
+          cd packages/${{ matrix.package }}
+          npm run lint
+        else
+          echo "No lint script found for ${{ matrix.package }}, skipping..."
+        fi
+
+    - name: Build package
+      run: |
+        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"build"' "packages/${{ matrix.package }}/package.json"; then
+          cd packages/${{ matrix.package }}
+          npm run build
+        else
+          echo "No build script found for ${{ matrix.package }}, skipping..."
+        fi
+
+    - name: Run tests
+      run: |
+        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"test"' "packages/${{ matrix.package }}/package.json"; then
+          cd packages/${{ matrix.package }}
+          npm test
+        else
+          echo "No test script found for ${{ matrix.package }}, skipping..."
+        fi
+
+    - name: Run security audit
+      run: |
+        if [ -f "packages/${{ matrix.package }}/package.json" ]; then
+          cd packages/${{ matrix.package }}
+          npm audit --audit-level=high --no-fund || echo "Audit found issues but continuing..."
+        fi
+
+  build-docker:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    strategy:
+      matrix:
+        service: [scanner, api, dashboard]
+      fail-fast: false
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to Docker Hub
+      if: github.event_name != 'pull_request'
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    - name: Extract metadata
+      id: meta
+      uses: docker/metadata-action@v5
+      with:
+        images: ${{ env.IMAGE_NAME }}-${{ matrix.service }}
+        tags: |
+          type=ref,event=branch
+          type=ref,event=pr
+          type=semver,pattern={{version}}
+          type=semver,pattern={{major}}.{{minor}}
+          type=sha
+          type=raw,value=latest,enable={{is_default_branch}}
+
+    - name: Build and push Docker image
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: ./docker/${{ matrix.service }}/Dockerfile
+        push: ${{ github.event_name != 'pull_request' }}
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha,scope=${{ matrix.service }}
+        cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+        platforms: linux/amd64,linux/arm64
+
+  integration-test:
+    needs: [test, build-docker]
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Compose
+      run: |
+        # Use the built images for integration testing
+        if [[ "${{ github.ref }}" == "refs/tags/v"* ]]; then
+          TAG=${GITHUB_REF#refs/tags/}
+        else
+          TAG="main"
+        fi
+        echo "Using tag: $TAG"
+
+        # Update docker-compose.yml to use the built images
+        sed -i "s/# image: bohunn\/trivy-scanner-modernized-scanner:latest/image: ${{ env.IMAGE_NAME }}-scanner:$TAG/" docker-compose.yml
+        sed -i "s/# image: bohunn\/trivy-scanner-modernized-api:latest/image: ${{ env.IMAGE_NAME }}-api:$TAG/" docker-compose.yml
+        sed -i "s/# image: bohunn\/trivy-scanner-modernized-dashboard:latest/image: ${{ env.IMAGE_NAME }}-dashboard:$TAG/" docker-compose.yml
+
+        # Comment out build sections
+        sed -i 's/build:/# build:/' docker-compose.yml
+        sed -i 's/context: \./# context: \./' docker-compose.yml
+        sed -i 's/dockerfile: \.\/docker/# dockerfile: \.\/docker/' docker-compose.yml
+
+    - name: Run integration tests
+      run: |
+        docker compose up -d postgres
+        sleep 10
+
+        # Test API health
+        docker compose up -d api
+        sleep 20
+
+        # Basic smoke test
+        curl -f http://localhost:3001/health || exit 1
+
+        echo "Integration tests passed!"
+
+        docker compose down
+
+  deploy:
+    needs: [test, build-docker, integration-test]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Create deployment summary
+      run: |
+        echo "## 🚀 Deployment Summary" >> $GITHUB_STEP_SUMMARY
+        echo "**Tag:** ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "**Images deployed:**" >> $GITHUB_STEP_SUMMARY
+        echo "- \`${{ env.IMAGE_NAME }}-scanner:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "- \`${{ env.IMAGE_NAME }}-api:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "- \`${{ env.IMAGE_NAME }}-dashboard:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "**Quick Deploy:**" >> $GITHUB_STEP_SUMMARY
+        echo "\`\`\`bash" >> $GITHUB_STEP_SUMMARY
+        echo "# Update docker-compose.yml with new tag" >> $GITHUB_STEP_SUMMARY
+        echo "sed -i 's/:latest/:${{ github.ref_name }}/g' docker-compose.yml" >> $GITHUB_STEP_SUMMARY
+        echo "docker compose pull && docker compose up -d" >> $GITHUB_STEP_SUMMARY
+        echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
