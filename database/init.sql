@@ -1,4 +1,7 @@
--- Core vulnerability tracking
+-- Trivy Scanner Modernized - Complete Database Schema
+-- This file contains the complete database structure for the vulnerability management system
+
+-- Core scan tracking
 CREATE TABLE scans (
     id SERIAL PRIMARY KEY,
     namespace VARCHAR(255) NOT NULL,
@@ -10,6 +13,7 @@ CREATE TABLE scans (
     scan_config JSONB
 );
 
+-- Core vulnerability tracking
 CREATE TABLE vulnerabilities (
     id SERIAL PRIMARY KEY,
     cve_id VARCHAR(50) NOT NULL,
@@ -23,8 +27,7 @@ CREATE TABLE vulnerabilities (
     fixed_version VARCHAR(100),
     scanner_type VARCHAR(100), -- 'os/alpine', 'library/npm', etc.
     first_detected TIMESTAMP DEFAULT NOW(),
-    last_seen TIMESTAMP DEFAULT NOW(),
-    UNIQUE(cve_id, package_name, package_version, scanner_type)
+    last_seen TIMESTAMP DEFAULT NOW()
 );
 
 -- Workload/resource tracking
@@ -47,11 +50,10 @@ CREATE TABLE vulnerability_instances (
     workload_id INTEGER REFERENCES workloads(id),
     scan_id INTEGER REFERENCES scans(id),
     status VARCHAR(50) DEFAULT 'open', -- 'open', 'resolved', 'false_positive', 'accepted_risk'
-    created_at TIMESTAMP DEFAULT NOW(),
-    UNIQUE(vulnerability_id, workload_id)
+    created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Triage and escalation
+-- Triage and escalation comments
 CREATE TABLE comments (
     id SERIAL PRIMARY KEY,
     vulnerability_id INTEGER REFERENCES vulnerabilities(id),
@@ -61,6 +63,7 @@ CREATE TABLE comments (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
+-- Escalations tracking
 CREATE TABLE escalations (
     id SERIAL PRIMARY KEY,
     vulnerability_id INTEGER REFERENCES vulnerabilities(id),
@@ -72,6 +75,28 @@ CREATE TABLE escalations (
     status VARCHAR(50) DEFAULT 'pending' -- 'pending', 'acknowledged', 'resolved'
 );
 
+-- Triage sessions tracking
+CREATE TABLE triage_sessions (
+    id SERIAL PRIMARY KEY,
+    session_date DATE NOT NULL,
+    attendees TEXT[], -- Array of attendee names/emails
+    status VARCHAR(20) DEFAULT 'active', -- 'active', 'completed', 'cancelled'
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Triage decisions per vulnerability
+CREATE TABLE triage_decisions (
+    id SERIAL PRIMARY KEY,
+    session_id INTEGER REFERENCES triage_sessions(id) ON DELETE CASCADE,
+    vulnerability_id INTEGER REFERENCES vulnerabilities(id),
+    decision VARCHAR(50), -- 'accept_risk', 'escalate', 'remediate', 'false_positive'
+    assigned_to VARCHAR(100),
+    target_date DATE,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
 -- Configuration and notifications
 CREATE TABLE notification_settings (
     id SERIAL PRIMARY KEY,
@@ -79,6 +104,13 @@ CREATE TABLE notification_settings (
     setting_value JSONB NOT NULL,
     updated_at TIMESTAMP DEFAULT NOW()
 );
+
+-- Constraints for data integrity
+ALTER TABLE vulnerabilities ADD CONSTRAINT unique_vulnerability
+    UNIQUE(cve_id, package_name, package_version, scanner_type);
+
+ALTER TABLE vulnerability_instances ADD CONSTRAINT unique_vuln_workload
+    UNIQUE(vulnerability_id, workload_id);
 
 -- Indexes for performance
 CREATE INDEX idx_vulns_cve ON vulnerabilities(cve_id);
@@ -88,6 +120,11 @@ CREATE INDEX idx_instances_status ON vulnerability_instances(status);
 CREATE INDEX idx_escalations_status ON escalations(status);
 CREATE INDEX idx_scans_status ON scans(status);
 CREATE INDEX idx_scans_started_at ON scans(started_at);
+CREATE INDEX idx_triage_sessions_date ON triage_sessions(session_date);
+CREATE INDEX idx_triage_sessions_status ON triage_sessions(status);
+CREATE INDEX idx_triage_decisions_session ON triage_decisions(session_id);
+CREATE INDEX idx_triage_decisions_vuln ON triage_decisions(vulnerability_id);
+CREATE INDEX idx_triage_decisions_decision ON triage_decisions(decision);
 
 -- Insert default notification settings
 INSERT INTO notification_settings (setting_name, setting_value) VALUES
@@ -103,4 +140,21 @@ INSERT INTO notification_settings (setting_name, setting_value) VALUES
     "condition": {"severity": "HIGH", "age_days": 30},
     "escalation_level": 1
   }
-]');
+]'::jsonb);
+
+-- Create a function to update last_seen on vulnerabilities
+CREATE OR REPLACE FUNCTION update_vulnerability_last_seen()
+RETURNS TRIGGER AS $$
+BEGIN
+    UPDATE vulnerabilities
+    SET last_seen = NOW()
+    WHERE id = NEW.vulnerability_id;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Trigger to automatically update last_seen when vulnerability_instance is created
+CREATE TRIGGER trigger_update_vulnerability_last_seen
+    AFTER INSERT ON vulnerability_instances
+    FOR EACH ROW
+    EXECUTE FUNCTION update_vulnerability_last_seen();

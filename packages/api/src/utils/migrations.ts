@@ -1,64 +1,70 @@
-import { execSync } from 'child_process';
+import { Pool } from 'pg';
+import * as fs from 'fs';
+import * as path from 'path';
 import logger from './logger';
 
 export class MigrationService {
   static async runMigrations(): Promise<void> {
+    const pool = new Pool({
+      connectionString: this.buildDatabaseUrl()
+    });
+
     try {
-      logger.info('Starting database migrations...');
+      logger.info('Starting database initialization...');
 
-      // Set environment variables for node-pg-migrate
-      const env = {
-        ...process.env,
-        DATABASE_URL: this.buildDatabaseUrl()
-      };
+      // Read the init.sql file
+      const initSqlPath = path.join(process.cwd(), '../../database/init.sql');
+      const initSql = fs.readFileSync(initSqlPath, 'utf8');
 
-      const result = execSync('npx node-pg-migrate up -m migrations', {
-        cwd: process.cwd(),
-        encoding: 'utf8',
-        env,
-        stdio: 'pipe'
-      });
+      // Execute the init.sql file
+      await pool.query(initSql);
 
-      logger.info('Database migrations completed successfully');
-      logger.debug('Migration output:', result);
+      logger.info('Database initialization completed successfully');
     } catch (error: any) {
-      logger.error('Database migration failed:', {
+      // Check if it's just a "table already exists" error
+      if (error.message.includes('already exists')) {
+        logger.info('Database tables already exist, skipping initialization');
+        return;
+      }
+
+      logger.error('Database initialization failed:', {
         error: error.message,
-        stdout: error.stdout,
-        stderr: error.stderr
+        code: error.code
       });
-      throw new Error(`Migration failed: ${error.message}`);
+      throw new Error(`Database initialization failed: ${error.message}`);
+    } finally {
+      await pool.end();
     }
   }
 
   static async checkMigrationStatus(): Promise<boolean> {
+    const pool = new Pool({
+      connectionString: this.buildDatabaseUrl()
+    });
+
     try {
-      const env = {
-        ...process.env,
-        DATABASE_URL: this.buildDatabaseUrl()
-      };
+      // Check if the main tables exist
+      const result = await pool.query(`
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = 'public'
+        AND table_name IN ('scans', 'vulnerabilities', 'workloads');
+      `);
 
-      // Use dry-run to check if there are pending migrations
-      const result = execSync('npx node-pg-migrate up -m migrations --dry-run', {
-        cwd: process.cwd(),
-        encoding: 'utf8',
-        env,
-        stdio: 'pipe'
-      });
+      const hasRequiredTables = result.rows.length === 3;
 
-      // If no migrations to run, output will be empty or contain "No migrations"
-      const hasPendingMigrations = result.trim().length > 0 && !result.includes('No migrations');
-
-      if (hasPendingMigrations) {
-        logger.warn('Pending database migrations detected');
+      if (hasRequiredTables) {
+        logger.info('Database schema is ready');
       } else {
-        logger.info('Database schema is up to date');
+        logger.warn('Database schema needs initialization');
       }
 
-      return !hasPendingMigrations;
+      return hasRequiredTables;
     } catch (error: any) {
-      logger.error('Failed to check migration status:', error.message);
+      logger.error('Failed to check database status:', error.message);
       return false;
+    } finally {
+      await pool.end();
     }
   }
 
