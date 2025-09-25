@@ -40,7 +40,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use((req, res, next) => {
   // Log health checks at trace level to reduce noise
   if (req.url === '/health') {
-    logger.trace('Health check request', {
+    logger.debug('Health check request', {
       method: req.method,
       url: req.url,
       ip: req.ip
