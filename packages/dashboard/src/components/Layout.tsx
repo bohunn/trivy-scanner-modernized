@@ -3,6 +3,7 @@ import {
   Shield,
   BarChart3,
   AlertTriangle,
+  Users,
   FileText,
   Settings,
   Home
@@ -17,6 +18,7 @@ const navigation = [
   { name: 'Dashboard', href: '/', icon: Home },
   { name: 'Vulnerabilities', href: '/vulnerabilities', icon: Shield },
   { name: 'Escalations', href: '/escalations', icon: AlertTriangle },
+  { name: 'Triage', href: '/triage', icon: Users },
   { name: 'Reports', href: '/reports', icon: BarChart3 },
   { name: 'Scans', href: '/scans', icon: FileText },
   { name: 'Settings', href: '/settings', icon: Settings },

@@ -22,7 +22,7 @@ router.get('/trends',
   validateQuery(trendsQuerySchema),
   asyncHandler(async (req: any, res: any) => {
     const days = req.query.days ? parseInt(req.query.days as string) : 30;
-    const trends = await db.getVulnerabilityTrends(days);
+    const trends = await db.getDashboardVulnerabilityTrends(days);
     res.json(trends);
   })
 );

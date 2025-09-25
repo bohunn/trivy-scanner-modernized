@@ -303,7 +303,7 @@ export class ApiDatabase {
     };
   }
 
-  async getVulnerabilityTrends(days: number = 30): Promise<VulnerabilityTrend[]> {
+  async getDashboardVulnerabilityTrends(days: number = 30): Promise<VulnerabilityTrend[]> {
     const result = await this.query(`
       SELECT
         DATE(first_detected) as date,
@@ -362,5 +362,600 @@ export class ApiDatabase {
   async getScanById(id: number): Promise<Scan | null> {
     const result = await this.query('SELECT * FROM scans WHERE id = $1', [id]);
     return result.rows[0] || null;
+  }
+
+  // Triage operations
+  async getTriageReport(days: number, namespace?: string): Promise<any> {
+    let newCvesResult;
+    let overdueResult;
+
+    // Get new CVEs
+    if (namespace) {
+      newCvesResult = await this.query(`
+        SELECT
+          v.id,
+          v.cve_id,
+          v.package_name,
+          v.severity,
+          v.title,
+          v.first_detected,
+          COUNT(vi.id) as affected_workloads
+        FROM vulnerabilities v
+        JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+        JOIN workloads w ON vi.workload_id = w.id
+        WHERE v.first_detected > NOW() - INTERVAL '1 day' * $1
+        AND w.namespace = $2
+        AND vi.status = 'open'
+        GROUP BY v.id, v.cve_id, v.package_name, v.severity, v.title, v.first_detected
+        ORDER BY v.severity DESC, v.first_detected DESC
+      `, [days, namespace]);
+    } else {
+      newCvesResult = await this.query(`
+        SELECT
+          v.id,
+          v.cve_id,
+          v.package_name,
+          v.severity,
+          v.title,
+          v.first_detected,
+          COUNT(vi.id) as affected_workloads
+        FROM vulnerabilities v
+        JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+        JOIN workloads w ON vi.workload_id = w.id
+        WHERE v.first_detected > NOW() - INTERVAL '1 day' * $1
+        AND vi.status = 'open'
+        GROUP BY v.id, v.cve_id, v.package_name, v.severity, v.title, v.first_detected
+        ORDER BY v.severity DESC, v.first_detected DESC
+      `, [days]);
+    }
+
+    // Get overdue resolutions - simplified for now
+    overdueResult = await this.query(`
+      SELECT
+        v.id,
+        v.cve_id,
+        v.package_name,
+        v.severity,
+        v.title,
+        v.first_detected,
+        COUNT(*) as affected_workloads
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      WHERE vi.status = 'resolved'
+      AND v.last_seen > vi.created_at + INTERVAL '7 days'
+      GROUP BY v.id, v.cve_id, v.package_name, v.severity, v.title, v.first_detected
+      ORDER BY v.severity DESC
+    `);
+
+    // Get active escalations
+    const escalationsResult = await this.query(`
+      SELECT
+        e.*,
+        v.cve_id,
+        v.package_name,
+        v.severity,
+        v.title
+      FROM escalations e
+      JOIN vulnerabilities v ON e.vulnerability_id = v.id
+      WHERE e.status IN ('pending', 'acknowledged')
+      ORDER BY e.escalation_level DESC, e.escalated_at DESC
+    `);
+
+    return {
+      report_date: new Date(),
+      date_range: days,
+      namespace: namespace || 'all',
+      new_cves: newCvesResult.rows,
+      overdue_resolutions: overdueResult.rows,
+      active_escalations: escalationsResult.rows,
+      summary: {
+        new_cves_count: newCvesResult.rows.length,
+        overdue_resolutions_count: overdueResult.rows.length,
+        active_escalations_count: escalationsResult.rows.length,
+        critical_count: newCvesResult.rows.filter((row: any) => row.severity === 'CRITICAL').length + overdueResult.rows.filter((row: any) => row.severity === 'CRITICAL').length
+      }
+    };
+  }
+
+  async getTriageSessions(): Promise<any[]> {
+    const result = await this.query(`
+      SELECT
+        ts.*,
+        COUNT(td.id) as decisions_count
+      FROM triage_sessions ts
+      LEFT JOIN triage_decisions td ON ts.id = td.session_id
+      GROUP BY ts.id
+      ORDER BY ts.session_date DESC
+    `);
+
+    return result.rows;
+  }
+
+  async getTriageSessionById(id: number): Promise<any | null> {
+    const sessionResult = await this.query(`
+      SELECT * FROM triage_sessions WHERE id = $1
+    `, [id]);
+
+    if (sessionResult.rows.length === 0) {
+      return null;
+    }
+
+    const decisionsResult = await this.query(`
+      SELECT
+        td.*,
+        v.cve_id,
+        v.package_name,
+        v.severity,
+        v.title
+      FROM triage_decisions td
+      JOIN vulnerabilities v ON td.vulnerability_id = v.id
+      WHERE td.session_id = $1
+      ORDER BY td.created_at DESC
+    `, [id]);
+
+    return {
+      ...sessionResult.rows[0],
+      decisions: decisionsResult.rows
+    };
+  }
+
+  async createTriageSession(session: any): Promise<number> {
+    const result = await this.query(`
+      INSERT INTO triage_sessions (session_date, attendees, notes)
+      VALUES ($1, $2, $3)
+      RETURNING id
+    `, [
+      session.session_date,
+      session.attendees,
+      session.notes
+    ]);
+
+    return result.rows[0].id;
+  }
+
+  async updateTriageSession(id: number, updates: any): Promise<boolean> {
+    const setClause = Object.keys(updates).map((key, index) => `${key} = $${index + 2}`).join(', ');
+    const values = [id, ...Object.values(updates)];
+
+    const result = await this.query(`
+      UPDATE triage_sessions
+      SET ${setClause}
+      WHERE id = $1
+    `, values);
+
+    return result.rowCount > 0;
+  }
+
+  async createTriageDecision(decision: any): Promise<number> {
+    const result = await this.query(`
+      INSERT INTO triage_decisions (session_id, vulnerability_id, decision, assigned_to, target_date, notes)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id
+    `, [
+      decision.session_id,
+      decision.vulnerability_id,
+      decision.decision,
+      decision.assigned_to,
+      decision.target_date,
+      decision.notes
+    ]);
+
+    return result.rows[0].id;
+  }
+
+  async getOverdueResolutions(): Promise<any[]> {
+    const result = await this.query(`
+      SELECT
+        v.id,
+        v.cve_id,
+        v.package_name,
+        v.severity,
+        v.title,
+        v.first_detected,
+        vi.status,
+        vi.created_at as marked_resolved_at,
+        v.last_seen,
+        COUNT(*) OVER (PARTITION BY v.id) as affected_workloads
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      WHERE vi.status = 'resolved'
+      AND v.last_seen > vi.created_at + INTERVAL '7 days'
+      ORDER BY v.severity DESC, v.last_seen DESC
+    `);
+
+    return result.rows;
+  }
+
+  // Reporting methods
+  async getExecutiveSummaryReport(options: {
+    startDate: Date;
+    endDate: Date;
+    namespace?: string;
+  }): Promise<any> {
+    const { startDate, endDate, namespace } = options;
+    const namespaceFilter = namespace ? `AND w.namespace = $3` : '';
+    const params = [startDate.toISOString(), endDate.toISOString()];
+    if (namespace) params.push(namespace);
+
+    // Get summary metrics
+    const summaryResult = await this.query(`
+      WITH vulnerability_summary AS (
+        SELECT
+          COUNT(DISTINCT v.id) as total_vulnerabilities,
+          COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' THEN v.id END) as critical_count,
+          COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' THEN v.id END) as high_count,
+          COUNT(DISTINCT CASE WHEN v.severity = 'MEDIUM' THEN v.id END) as medium_count,
+          COUNT(DISTINCT CASE WHEN v.severity = 'LOW' THEN v.id END) as low_count,
+          COUNT(DISTINCT CASE WHEN vi.status = 'resolved' THEN v.id END) as resolved_count,
+          COUNT(DISTINCT w.namespace) as affected_namespaces
+        FROM vulnerabilities v
+        JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+        JOIN workloads w ON vi.workload_id = w.id
+        WHERE v.first_detected >= $1 AND v.first_detected <= $2
+        ${namespaceFilter}
+      ),
+      escalation_summary AS (
+        SELECT
+          COUNT(*) as total_escalations,
+          COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_escalations
+        FROM escalations e
+        JOIN vulnerabilities v ON e.vulnerability_id = v.id
+        WHERE e.escalated_at >= $1 AND e.escalated_at <= $2
+      ),
+      scan_summary AS (
+        SELECT
+          COUNT(*) as total_scans,
+          COUNT(CASE WHEN status = 'completed' THEN 1 END) as successful_scans
+        FROM scans s
+        WHERE s.started_at >= $1 AND s.started_at <= $2
+        ${namespace ? `AND s.namespace = $${params.length}` : ''}
+      )
+      SELECT * FROM vulnerability_summary, escalation_summary, scan_summary
+    `, params);
+
+    // Get trend data (last 7 days for comparison)
+    const trendResult = await this.query(`
+      SELECT
+        DATE(v.first_detected) as date,
+        COUNT(*) as new_vulnerabilities,
+        COUNT(CASE WHEN v.severity = 'CRITICAL' THEN 1 END) as critical_new
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
+      WHERE v.first_detected >= ($1::timestamp - INTERVAL '7 days') AND v.first_detected <= $2
+      ${namespaceFilter}
+      GROUP BY DATE(v.first_detected)
+      ORDER BY date DESC
+    `, params);
+
+    return {
+      summary: summaryResult.rows[0],
+      trend: trendResult.rows,
+      report_period: {
+        start_date: startDate,
+        end_date: endDate,
+        namespace: namespace || 'all'
+      },
+      generated_at: new Date().toISOString()
+    };
+  }
+
+  async getVulnerabilityReport(options: {
+    startDate: Date;
+    endDate: Date;
+    namespace?: string;
+    severities?: string[];
+  }): Promise<any> {
+    const { startDate, endDate, namespace, severities } = options;
+    const conditions = [`v.first_detected >= $1`, `v.first_detected <= $2`];
+    const params: any[] = [startDate.toISOString(), endDate.toISOString()];
+    let paramIndex = 3;
+
+    if (namespace) {
+      conditions.push(`w.namespace = $${paramIndex}`);
+      params.push(namespace);
+      paramIndex++;
+    }
+
+    if (severities && severities.length > 0) {
+      conditions.push(`v.severity = ANY($${paramIndex})`);
+      params.push(severities);
+      paramIndex++;
+    }
+
+    const result = await this.query(`
+      SELECT
+        v.id,
+        v.cve_id,
+        v.package_name,
+        v.package_version,
+        v.severity,
+        v.title,
+        v.description,
+        v.first_detected,
+        v.last_seen,
+        vi.status,
+        w.namespace,
+        w.name as workload_name,
+        w.kind as workload_kind,
+        COUNT(*) OVER (PARTITION BY v.id) as total_instances
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY v.severity DESC, v.first_detected DESC
+    `, params);
+
+    return {
+      vulnerabilities: result.rows,
+      total_count: result.rows.length,
+      report_period: {
+        start_date: startDate,
+        end_date: endDate,
+        namespace: namespace || 'all'
+      }
+    };
+  }
+
+  async getVulnerabilityTrends(options: {
+    days: number;
+    granularity: string;
+    namespace?: string;
+  }): Promise<any> {
+    const { days, granularity, namespace } = options;
+    let dateFormat = 'YYYY-MM-DD';
+    let dateGroup = `DATE(v.first_detected)`;
+
+    if (granularity === 'weekly') {
+      dateFormat = 'YYYY-WW';
+      dateGroup = `DATE_TRUNC('week', v.first_detected)`;
+    } else if (granularity === 'monthly') {
+      dateFormat = 'YYYY-MM';
+      dateGroup = `DATE_TRUNC('month', v.first_detected)`;
+    }
+
+    const namespaceFilter = namespace ? `AND w.namespace = $2` : '';
+    const params: any[] = [days];
+    if (namespace) params.push(namespace);
+
+    const result = await this.query(`
+      SELECT
+        ${dateGroup} as period,
+        COUNT(*) as total_vulnerabilities,
+        COUNT(CASE WHEN v.severity = 'CRITICAL' THEN 1 END) as critical_count,
+        COUNT(CASE WHEN v.severity = 'HIGH' THEN 1 END) as high_count,
+        COUNT(CASE WHEN v.severity = 'MEDIUM' THEN 1 END) as medium_count,
+        COUNT(CASE WHEN v.severity = 'LOW' THEN 1 END) as low_count,
+        COUNT(DISTINCT w.namespace) as affected_namespaces
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
+      WHERE v.first_detected >= NOW() - INTERVAL '1 day' * $1
+      ${namespaceFilter}
+      GROUP BY ${dateGroup}
+      ORDER BY period DESC
+    `, params);
+
+    return {
+      trends: result.rows,
+      granularity,
+      days,
+      namespace: namespace || 'all'
+    };
+  }
+
+  async getComplianceReport(options: {
+    framework?: string;
+    namespace?: string;
+  }): Promise<any> {
+    const { framework, namespace } = options;
+
+    // Basic compliance metrics based on vulnerability management
+    const namespaceFilter = namespace ? `AND w.namespace = $1` : '';
+    const params = namespace ? [namespace] : [];
+
+    const result = await this.query(`
+      WITH compliance_metrics AS (
+        SELECT
+          COUNT(DISTINCT v.id) as total_vulnerabilities,
+          COUNT(DISTINCT CASE WHEN v.severity IN ('CRITICAL', 'HIGH') THEN v.id END) as high_risk_vulns,
+          COUNT(DISTINCT CASE WHEN vi.status = 'resolved' THEN v.id END) as resolved_vulns,
+          COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' AND vi.status != 'resolved'
+                               AND v.first_detected < NOW() - INTERVAL '7 days' THEN v.id END) as overdue_critical,
+          COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' AND vi.status != 'resolved'
+                               AND v.first_detected < NOW() - INTERVAL '30 days' THEN v.id END) as overdue_high,
+          AVG(EXTRACT(EPOCH FROM (COALESCE(vi.created_at, NOW()) - v.first_detected))/86400) as avg_resolution_days
+        FROM vulnerabilities v
+        JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+        JOIN workloads w ON vi.workload_id = w.id
+        WHERE true ${namespaceFilter}
+      )
+      SELECT *,
+        CASE
+          WHEN overdue_critical = 0 AND overdue_high <= (high_risk_vulns * 0.1) THEN 'COMPLIANT'
+          WHEN overdue_critical <= (total_vulnerabilities * 0.05) THEN 'PARTIALLY_COMPLIANT'
+          ELSE 'NON_COMPLIANT'
+        END as compliance_status,
+        ROUND((resolved_vulns::float / NULLIF(total_vulnerabilities, 0) * 100)::numeric, 2) as resolution_rate
+      FROM compliance_metrics
+    `, params);
+
+    return {
+      framework: framework || 'general',
+      namespace: namespace || 'all',
+      compliance: result.rows[0],
+      generated_at: new Date().toISOString()
+    };
+  }
+
+  async getRiskAssessmentReport(options: {
+    namespace?: string;
+    startDate: Date;
+    endDate: Date;
+  }): Promise<any> {
+    const { namespace, startDate, endDate } = options;
+    const namespaceFilter = namespace ? `AND w.namespace = $3` : '';
+    const params = [startDate.toISOString(), endDate.toISOString()];
+    if (namespace) params.push(namespace);
+
+    const result = await this.query(`
+      WITH risk_metrics AS (
+        SELECT
+          w.namespace,
+          COUNT(DISTINCT v.id) as total_vulnerabilities,
+          COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' THEN v.id END) as critical_vulns,
+          COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' THEN v.id END) as high_vulns,
+          COUNT(DISTINCT w.id) as total_workloads,
+          COUNT(DISTINCT CASE WHEN vi.status = 'open' THEN w.id END) as vulnerable_workloads,
+          AVG(CASE
+            WHEN v.severity = 'CRITICAL' THEN 10
+            WHEN v.severity = 'HIGH' THEN 7
+            WHEN v.severity = 'MEDIUM' THEN 5
+            WHEN v.severity = 'LOW' THEN 2
+            ELSE 1
+          END) as avg_risk_score
+        FROM vulnerabilities v
+        JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+        JOIN workloads w ON vi.workload_id = w.id
+        WHERE v.first_detected >= $1 AND v.first_detected <= $2
+        ${namespaceFilter}
+        GROUP BY w.namespace
+      )
+      SELECT *,
+        CASE
+          WHEN critical_vulns > 0 OR avg_risk_score > 7 THEN 'HIGH'
+          WHEN high_vulns > 0 OR avg_risk_score > 5 THEN 'MEDIUM'
+          ELSE 'LOW'
+        END as risk_level,
+        ROUND((vulnerable_workloads::float / NULLIF(total_workloads, 0) * 100)::numeric, 2) as exposure_percentage
+      FROM risk_metrics
+      ORDER BY avg_risk_score DESC
+    `, params);
+
+    return {
+      risk_assessment: result.rows,
+      report_period: {
+        start_date: startDate,
+        end_date: endDate
+      },
+      namespace: namespace || 'all'
+    };
+  }
+
+  async getSLAPerformanceReport(options: {
+    namespace?: string;
+    startDate: Date;
+    endDate: Date;
+  }): Promise<any> {
+    const { namespace, startDate, endDate } = options;
+    const namespaceFilter = namespace ? `AND w.namespace = $3` : '';
+    const params = [startDate.toISOString(), endDate.toISOString()];
+    if (namespace) params.push(namespace);
+
+    const result = await this.query(`
+      WITH sla_metrics AS (
+        SELECT
+          v.severity,
+          COUNT(*) as total_vulnerabilities,
+          COUNT(CASE WHEN vi.status = 'resolved' THEN 1 END) as resolved_count,
+          AVG(CASE WHEN vi.status = 'resolved'
+               THEN EXTRACT(EPOCH FROM (vi.created_at - v.first_detected))/86400
+               ELSE NULL END) as avg_resolution_days,
+          COUNT(CASE WHEN v.severity = 'CRITICAL' AND vi.status != 'resolved'
+                     AND v.first_detected < NOW() - INTERVAL '7 days' THEN 1 END) as critical_overdue,
+          COUNT(CASE WHEN v.severity = 'HIGH' AND vi.status != 'resolved'
+                     AND v.first_detected < NOW() - INTERVAL '30 days' THEN 1 END) as high_overdue,
+          COUNT(CASE WHEN v.severity IN ('MEDIUM', 'LOW') AND vi.status != 'resolved'
+                     AND v.first_detected < NOW() - INTERVAL '90 days' THEN 1 END) as medium_low_overdue
+        FROM vulnerabilities v
+        JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+        JOIN workloads w ON vi.workload_id = w.id
+        WHERE v.first_detected >= $1 AND v.first_detected <= $2
+        ${namespaceFilter}
+        GROUP BY v.severity
+      )
+      SELECT *,
+        ROUND((resolved_count::float / NULLIF(total_vulnerabilities, 0) * 100)::numeric, 2) as resolution_rate,
+        CASE v.severity
+          WHEN 'CRITICAL' THEN 7
+          WHEN 'HIGH' THEN 30
+          WHEN 'MEDIUM' THEN 90
+          ELSE 180
+        END as sla_target_days,
+        CASE
+          WHEN v.severity = 'CRITICAL' AND critical_overdue = 0 THEN true
+          WHEN v.severity = 'HIGH' AND high_overdue = 0 THEN true
+          WHEN v.severity IN ('MEDIUM', 'LOW') AND medium_low_overdue = 0 THEN true
+          ELSE false
+        END as sla_met
+      FROM sla_metrics
+      ORDER BY
+        CASE v.severity
+          WHEN 'CRITICAL' THEN 1
+          WHEN 'HIGH' THEN 2
+          WHEN 'MEDIUM' THEN 3
+          ELSE 4
+        END
+    `, params);
+
+    return {
+      sla_performance: result.rows,
+      report_period: {
+        start_date: startDate,
+        end_date: endDate
+      },
+      namespace: namespace || 'all'
+    };
+  }
+
+  async getNamespaceComparisonReport(): Promise<any> {
+    const result = await this.query(`
+      WITH namespace_stats AS (
+        SELECT
+          w.namespace,
+          COUNT(DISTINCT v.id) as total_vulnerabilities,
+          COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' THEN v.id END) as critical_count,
+          COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' THEN v.id END) as high_count,
+          COUNT(DISTINCT w.id) as total_workloads,
+          COUNT(DISTINCT s.id) as total_scans,
+          MAX(s.started_at) as last_scan_date
+        FROM workloads w
+        LEFT JOIN vulnerability_instances vi ON w.id = vi.workload_id
+        LEFT JOIN vulnerabilities v ON vi.vulnerability_id = v.id
+        LEFT JOIN scans s ON w.scan_id = s.id
+        GROUP BY w.namespace
+      )
+      SELECT *,
+        ROUND((total_vulnerabilities::float / NULLIF(total_workloads, 0))::numeric, 2) as vulns_per_workload,
+        CASE
+          WHEN critical_count > 0 THEN 'HIGH'
+          WHEN high_count > 0 THEN 'MEDIUM'
+          ELSE 'LOW'
+        END as risk_level
+      FROM namespace_stats
+      ORDER BY total_vulnerabilities DESC, critical_count DESC
+    `);
+
+    return {
+      namespace_comparison: result.rows,
+      generated_at: new Date().toISOString()
+    };
+  }
+
+  convertToCSV(data: any[]): string {
+    if (data.length === 0) return '';
+
+    const headers = Object.keys(data[0]);
+    const csvRows = [headers.join(',')];
+
+    for (const row of data) {
+      const values = headers.map(header => {
+        const value = row[header];
+        return typeof value === 'string' ? `"${value.replace(/"/g, '""')}"` : value;
+      });
+      csvRows.push(values.join(','));
+    }
+
+    return csvRows.join('\n');
   }
 }

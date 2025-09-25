@@ -120,3 +120,44 @@ export interface VulnerabilityFilters {
   sort_by?: 'severity' | 'first_detected' | 'last_seen' | 'cve_id';
   sort_order?: 'asc' | 'desc';
 }
+
+export interface TriageSession {
+  id: number;
+  session_date: string;
+  attendees: string[];
+  status: 'active' | 'completed' | 'cancelled';
+  notes?: string;
+  created_at: string;
+  decisions_count?: number;
+  decisions?: TriageDecision[];
+}
+
+export interface TriageDecision {
+  id: number;
+  session_id: number;
+  vulnerability_id: number;
+  decision: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
+  assigned_to?: string;
+  target_date?: string;
+  notes?: string;
+  created_at: string;
+  cve_id?: string;
+  package_name?: string;
+  severity?: string;
+  title?: string;
+}
+
+export interface TriageReport {
+  report_date: string;
+  date_range: number;
+  namespace: string;
+  new_cves: Array<Vulnerability & { affected_workloads: number }>;
+  overdue_resolutions: Array<Vulnerability & { affected_workloads: number; marked_resolved_at: string }>;
+  active_escalations: Array<Escalation & { vulnerability: Vulnerability }>;
+  summary: {
+    new_cves_count: number;
+    overdue_resolutions_count: number;
+    active_escalations_count: number;
+    critical_count: number;
+  };
+}

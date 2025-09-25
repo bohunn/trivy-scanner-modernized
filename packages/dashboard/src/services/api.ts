@@ -8,7 +8,9 @@ import {
   DashboardMetrics,
   VulnerabilityTrend,
   SLAMetrics,
-  VulnerabilityFilters
+  VulnerabilityFilters,
+  TriageSession,
+  TriageReport
 } from '../types';
 
 class ApiService {
@@ -122,6 +124,133 @@ class ApiService {
 
   async notifyVulnerability(id: number): Promise<void> {
     await this.api.post(`/teams/notify/vulnerability/${id}`);
+  }
+
+  // Triage
+  async getTriageReport(days: number = 7, namespace?: string): Promise<TriageReport> {
+    const params: any = { days };
+    if (namespace) params.namespace = namespace;
+
+    const response = await this.api.get('/triage/report', { params });
+    return response.data;
+  }
+
+  async getTriageSessions(): Promise<TriageSession[]> {
+    const response = await this.api.get('/triage/sessions');
+    return response.data;
+  }
+
+  async getTriageSession(id: number): Promise<TriageSession> {
+    const response = await this.api.get(`/triage/sessions/${id}`);
+    return response.data;
+  }
+
+  async createTriageSession(session: {
+    session_date: string;
+    attendees?: string[];
+    notes?: string;
+  }): Promise<{ id: number; message: string }> {
+    const response = await this.api.post('/triage/sessions', session);
+    return response.data;
+  }
+
+  async updateTriageSession(id: number, updates: {
+    status?: 'active' | 'completed' | 'cancelled';
+    attendees?: string[];
+    notes?: string;
+  }): Promise<void> {
+    await this.api.patch(`/triage/sessions/${id}`, updates);
+  }
+
+  async createTriageDecision(decision: {
+    session_id: number;
+    vulnerability_id: number;
+    decision: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
+    assigned_to?: string;
+    target_date?: string;
+    notes?: string;
+  }): Promise<{ id: number; message: string }> {
+    const response = await this.api.post('/triage/decisions', decision);
+    return response.data;
+  }
+
+  async getOverdueResolutions(): Promise<Array<Vulnerability & { marked_resolved_at: string; affected_workloads: number }>> {
+    const response = await this.api.get('/triage/overdue');
+    return response.data;
+  }
+
+  // Reports
+  async getExecutiveSummaryReport(params: {
+    start_date?: string;
+    end_date?: string;
+    namespace?: string;
+  } = {}): Promise<any> {
+    const response = await this.api.get('/reports/executive-summary', { params });
+    return response.data;
+  }
+
+  async getVulnerabilityReport(params: {
+    start_date?: string;
+    end_date?: string;
+    namespace?: string;
+    severity?: string[];
+    format?: 'json' | 'csv';
+  } = {}): Promise<any> {
+    const response = await this.api.get('/reports/vulnerabilities', { params });
+    return response.data;
+  }
+
+  async downloadVulnerabilityReport(params: {
+    start_date?: string;
+    end_date?: string;
+    namespace?: string;
+    severity?: string[];
+  } = {}): Promise<string> {
+    const response = await this.api.get('/reports/vulnerabilities', {
+      params: { ...params, format: 'csv' },
+      responseType: 'text'
+    });
+    return response.data;
+  }
+
+  async getVulnerabilityTrendsReport(params: {
+    days?: number;
+    granularity?: 'daily' | 'weekly' | 'monthly';
+    namespace?: string;
+  } = {}): Promise<any> {
+    const response = await this.api.get('/reports/trends', { params });
+    return response.data;
+  }
+
+  async getComplianceReport(params: {
+    framework?: 'cis' | 'nist' | 'pci-dss' | 'gdpr';
+    namespace?: string;
+  } = {}): Promise<any> {
+    const response = await this.api.get('/reports/compliance', { params });
+    return response.data;
+  }
+
+  async getRiskAssessmentReport(params: {
+    start_date?: string;
+    end_date?: string;
+    namespace?: string;
+  } = {}): Promise<any> {
+    const response = await this.api.get('/reports/risk-assessment', { params });
+    return response.data;
+  }
+
+  async getSLAPerformanceReport(params: {
+    start_date?: string;
+    end_date?: string;
+    namespace?: string;
+  } = {}): Promise<any> {
+    const response = await this.api.get('/reports/sla-performance', { params });
+    return response.data;
+  }
+
+  async getNamespaceComparisonReport(): Promise<any> {
+    const response = await this.api.get('/reports/namespace-comparison');
+    return response.data;
   }
 }
 

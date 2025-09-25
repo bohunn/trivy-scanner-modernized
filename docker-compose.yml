@@ -74,11 +74,11 @@ services:
     restart: unless-stopped
 
   dashboard:
-    image: bohunn/trivy-scanner-modernized-dashboard:latest
+    # image: bohunn/trivy-scanner-modernized-dashboard:latest
     # Uncomment to build locally:
-    # build:
-    #   context: .
-    #   dockerfile: ./docker/dashboard/Dockerfile
+    build:
+      context: .
+      dockerfile: ./docker/dashboard/Dockerfile
     container_name: trivy-dashboard
     ports:
       - "3000:80"

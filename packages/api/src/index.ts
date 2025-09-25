@@ -1,5 +1,6 @@
 import app from './app';
 import { ApiDatabase } from './models/database';
+import { MigrationService } from './utils/migrations';
 import logger from './utils/logger';
 
 const PORT = process.env.PORT || 3001;
@@ -7,6 +8,9 @@ const db = new ApiDatabase();
 
 async function startServer() {
   try {
+    // Run database migrations first
+    await MigrationService.runMigrations();
+
     const client = await db.getClient();
     client.release();
     logger.info('Database connection established');

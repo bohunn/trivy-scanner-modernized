@@ -67,6 +67,7 @@ export const commentSchema = Joi.object({
 });
 
 export const escalationSchema = Joi.object({
+  vulnerability_id: Joi.number().integer().required(),
   escalation_level: Joi.number().integer().min(1).max(5).required(),
   escalated_by: Joi.string().max(100),
   reason: Joi.string().max(500)

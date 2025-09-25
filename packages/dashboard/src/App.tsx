@@ -4,6 +4,9 @@ import { Layout } from './components/Layout';
 import { Dashboard } from './pages/Dashboard';
 import { Vulnerabilities } from './pages/Vulnerabilities';
 import { VulnerabilityDetail } from './pages/VulnerabilityDetail';
+import { Escalations } from './pages/Escalations';
+import { Triage } from './pages/Triage';
+import { Reports } from './pages/Reports';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,8 +26,9 @@ function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/vulnerabilities" element={<Vulnerabilities />} />
             <Route path="/vulnerabilities/:id" element={<VulnerabilityDetail />} />
-            <Route path="/escalations" element={<div>Escalations (Coming Soon)</div>} />
-            <Route path="/reports" element={<div>Reports (Coming Soon)</div>} />
+            <Route path="/escalations" element={<Escalations />} />
+            <Route path="/triage" element={<Triage />} />
+            <Route path="/reports" element={<Reports />} />
             <Route path="/scans" element={<div>Scans (Coming Soon)</div>} />
             <Route path="/settings" element={<div>Settings (Coming Soon)</div>} />
           </Routes>
