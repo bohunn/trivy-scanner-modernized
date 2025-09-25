@@ -44,6 +44,6 @@ RUN chown -R 1001:nginx /usr/share/nginx/html && \
 # Switch to non-root user
 USER 1001
 
-EXPOSE 80
+EXPOSE 8080
 
 CMD ["nginx", "-g", "daemon off;"]

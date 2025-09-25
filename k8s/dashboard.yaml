@@ -20,19 +20,19 @@ spec:
       - name: dashboard
         image: bohunn/trivy-scanner-modernized-dashboard:latest
         ports:
-        - containerPort: 80
+        - containerPort: 8080
           name: http
         livenessProbe:
           httpGet:
             path: /
-            port: 80
+            port: 8080
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
         readinessProbe:
           httpGet:
             path: /
-            port: 80
+            port: 8080
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -54,8 +54,8 @@ spec:
   selector:
     app: trivy-dashboard
   ports:
-  - port: 80
-    targetPort: 80
+  - port: 8080
+    targetPort: 8080
     name: http
   type: ClusterIP
 ---
@@ -82,7 +82,7 @@ spec:
           service:
             name: trivy-dashboard
             port:
-              number: 80
+              number: 8080
       - path: /api
         pathType: Prefix
         backend:
