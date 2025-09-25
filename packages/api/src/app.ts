@@ -38,12 +38,21 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 app.use((req, res, next) => {
-  logger.info('API Request', {
-    method: req.method,
-    url: req.url,
-    ip: req.ip,
-    userAgent: req.get('User-Agent')
-  });
+  // Log health checks at trace level to reduce noise
+  if (req.url === '/health') {
+    logger.trace('Health check request', {
+      method: req.method,
+      url: req.url,
+      ip: req.ip
+    });
+  } else {
+    logger.info('API Request', {
+      method: req.method,
+      url: req.url,
+      ip: req.ip,
+      userAgent: req.get('User-Agent')
+    });
+  }
   next();
 });
 
