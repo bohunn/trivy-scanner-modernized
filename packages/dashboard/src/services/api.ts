@@ -197,7 +197,13 @@ class ApiService {
     severity?: string[];
     format?: 'json' | 'csv';
   } = {}): Promise<any> {
-    const response = await this.api.get('/reports/vulnerabilities', { params });
+    // Convert namespaces array to comma-separated string for backend
+    const processedParams = { ...params };
+    if (processedParams.namespaces && Array.isArray(processedParams.namespaces)) {
+      processedParams.namespaces = processedParams.namespaces.join(',') as any;
+    }
+
+    const response = await this.api.get('/reports/vulnerabilities', { params: processedParams });
     return response.data;
   }
 
@@ -208,8 +214,14 @@ class ApiService {
     namespaces?: string[];
     severity?: string[];
   } = {}): Promise<string> {
+    // Convert namespaces array to comma-separated string for backend
+    const processedParams = { ...params };
+    if (processedParams.namespaces && Array.isArray(processedParams.namespaces)) {
+      processedParams.namespaces = processedParams.namespaces.join(',') as any;
+    }
+
     const response = await this.api.get('/reports/vulnerabilities', {
-      params: { ...params, format: 'csv' },
+      params: { ...processedParams, format: 'csv' },
       responseType: 'text'
     });
     return response.data;
