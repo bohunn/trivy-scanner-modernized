@@ -106,7 +106,8 @@ describe('ScanService - Business Logic', () => {
       expect(result.namespace).toBe('production');
       expect(result.name).toBe('web-app');
       expect(result.kind).toBe('Deployment');
-      expect(result.image_name).toBe('nginx:1.20.2');
+      expect(result.image_name).toBe('nginx');
+      expect(result.image_tag).toBe('1.20.2');
       expect(result.image_created).toEqual(new Date('2023-01-01T12:00:00Z'));
       expect(result.base_image_created).toEqual(new Date('2022-12-01T10:00:00Z'));
       expect(result.created_at).toEqual(now);
