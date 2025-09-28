@@ -32,6 +32,8 @@ export function Triage() {
   const [currentSession, setCurrentSession] = useState<TriageSession | null>(null);
   const [sessionNotes, setSessionNotes] = useState('');
   const [attendees, setAttendees] = useState<string[]>(['']);
+  const [triageDecisions, setTriageDecisions] = useState<Record<number, string>>({});
+  const [assignmentData, setAssignmentData] = useState<Record<number, { assigned_to?: string; target_date?: string; notes?: string }>>({});
 
   const queryClient = useQueryClient();
 
@@ -45,6 +47,13 @@ export function Triage() {
     queryKey: ['triage-sessions'],
     queryFn: () => apiService.getTriageSessions(),
     enabled: view === 'history'
+  });
+
+  // Get vulnerabilities for active session
+  const { data: sessionTriageReport, isLoading: sessionDataLoading } = useQuery({
+    queryKey: ['session-triage-data', selectedDays, selectedNamespace],
+    queryFn: () => apiService.getTriageReport(selectedDays, selectedNamespace || undefined),
+    enabled: view === 'session' && !!currentSession
   });
 
   const createSessionMutation = useMutation({
@@ -72,6 +81,21 @@ export function Triage() {
       setView('history');
       setCurrentSession(null);
       queryClient.invalidateQueries({ queryKey: ['triage-sessions'] });
+    }
+  });
+
+  const makeDecisionMutation = useMutation({
+    mutationFn: (decisionData: {
+      session_id: number;
+      vulnerability_id: number;
+      decision: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
+      assigned_to?: string;
+      target_date?: string;
+      notes?: string;
+    }) => apiService.createTriageDecision(decisionData),
+    onSuccess: (_, variables) => {
+      // Mark decision as made locally
+      setTriageDecisions(prev => ({ ...prev, [variables.vulnerability_id]: variables.decision }));
     }
   });
 
@@ -416,7 +440,39 @@ export function Triage() {
     );
   }
 
-  // Session view would be implemented here
+  const handleMakeDecision = async (vulnerabilityId: number, decision: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive') => {
+    if (!currentSession) return;
+
+    const assignmentInfo = assignmentData[vulnerabilityId] || {};
+
+    await makeDecisionMutation.mutateAsync({
+      session_id: currentSession.id,
+      vulnerability_id: vulnerabilityId,
+      decision,
+      assigned_to: decision === 'remediate' ? assignmentInfo.assigned_to : undefined,
+      target_date: decision === 'remediate' ? assignmentInfo.target_date : undefined,
+      notes: assignmentInfo.notes
+    });
+  };
+
+  const updateAssignmentData = (vulnerabilityId: number, field: string, value: string) => {
+    setAssignmentData(prev => ({
+      ...prev,
+      [vulnerabilityId]: {
+        ...prev[vulnerabilityId],
+        [field]: value
+      }
+    }));
+  };
+
+  const allVulnerabilities = sessionTriageReport ? [
+    ...sessionTriageReport.new_cves,
+    ...sessionTriageReport.overdue_resolutions
+  ] : [];
+
+  const totalVulnerabilities = allVulnerabilities.length;
+  const triageCount = Object.keys(triageDecisions).length;
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -436,13 +492,185 @@ export function Triage() {
         </div>
       </div>
 
+      {/* Progress Tracking */}
       <Card>
-        <CardContent className="p-6">
-          <p className="text-center text-gray-500">
-            Session interface will be implemented with vulnerability review workflow
-          </p>
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-medium text-gray-900">Triage Progress</h3>
+              <p className="text-sm text-gray-600">
+                {triageCount} of {totalVulnerabilities} vulnerabilities triaged
+              </p>
+            </div>
+            <div className="flex items-center space-x-2">
+              <div className="w-32 bg-gray-200 rounded-full h-2">
+                <div
+                  className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                  style={{ width: `${totalVulnerabilities > 0 ? (triageCount / totalVulnerabilities) * 100 : 0}%` }}
+                ></div>
+              </div>
+              <span className="text-sm font-medium text-gray-900">
+                {totalVulnerabilities > 0 ? Math.round((triageCount / totalVulnerabilities) * 100) : 0}%
+              </span>
+            </div>
+          </div>
         </CardContent>
       </Card>
+
+      {/* Vulnerability List */}
+      {sessionDataLoading ? (
+        <div className="space-y-4">
+          {[...Array(3)].map((_, i) => (
+            <Card key={i} className="animate-pulse">
+              <CardContent className="p-6">
+                <div className="h-20 bg-gray-200 rounded"></div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {allVulnerabilities.map((vuln) => {
+            const isDecided = triageDecisions[vuln.id];
+            const decision = triageDecisions[vuln.id];
+            const assignment = assignmentData[vuln.id] || {};
+
+            return (
+              <Card key={vuln.id} className={`${isDecided ? 'bg-green-50 border-green-200' : ''}`}>
+                <CardContent className="p-6">
+                  <div className="space-y-4">
+                    {/* Vulnerability Details */}
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center space-x-3 mb-2">
+                          <Badge className={SEVERITY_COLORS[vuln.severity]}>
+                            {vuln.severity}
+                          </Badge>
+                          <h3 className="font-semibold text-lg">{vuln.cve_id}</h3>
+                          {isDecided && (
+                            <Badge variant="success" className="capitalize">
+                              {decision.replace('_', ' ')}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-gray-700 mb-2">
+                          <span className="font-medium">{vuln.package_name}</span>
+                          {vuln.package_version && ` (${vuln.package_version})`}
+                        </p>
+                        <p className="text-gray-600 text-sm mb-2">{vuln.title}</p>
+                        <p className="text-sm text-gray-500">
+                          Affects {vuln.affected_workloads || 1} workload{(vuln.affected_workloads || 1) !== 1 ? 's' : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Decision Buttons */}
+                    {!isDecided && (
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            onClick={() => handleMakeDecision(vuln.id, 'accept_risk')}
+                            variant="outline"
+                            size="sm"
+                            loading={makeDecisionMutation.isPending}
+                          >
+                            Accept Risk
+                          </Button>
+                          <Button
+                            onClick={() => handleMakeDecision(vuln.id, 'false_positive')}
+                            variant="outline"
+                            size="sm"
+                            loading={makeDecisionMutation.isPending}
+                          >
+                            False Positive
+                          </Button>
+                          <Button
+                            onClick={() => handleMakeDecision(vuln.id, 'escalate')}
+                            variant="outline"
+                            size="sm"
+                            loading={makeDecisionMutation.isPending}
+                          >
+                            Escalate
+                          </Button>
+                          <Button
+                            onClick={() => handleMakeDecision(vuln.id, 'remediate')}
+                            variant="primary"
+                            size="sm"
+                            loading={makeDecisionMutation.isPending}
+                          >
+                            Remediate
+                          </Button>
+                        </div>
+
+                        {/* Assignment Fields (show for all decisions) */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-gray-200">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              Assign to (optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={assignment.assigned_to || ''}
+                              onChange={(e) => updateAssignmentData(vuln.id, 'assigned_to', e.target.value)}
+                              placeholder="team@company.com"
+                              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              Target date (optional)
+                            </label>
+                            <input
+                              type="date"
+                              value={assignment.target_date || ''}
+                              onChange={(e) => updateAssignmentData(vuln.id, 'target_date', e.target.value)}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              Notes (optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={assignment.notes || ''}
+                              onChange={(e) => updateAssignmentData(vuln.id, 'notes', e.target.value)}
+                              placeholder="Additional context..."
+                              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Show Decision Summary */}
+                    {isDecided && assignment && (assignment.assigned_to || assignment.target_date || assignment.notes) && (
+                      <div className="bg-gray-50 p-3 rounded-md">
+                        <h4 className="font-medium text-sm text-gray-900 mb-2">Decision Details:</h4>
+                        <div className="text-sm text-gray-700 space-y-1">
+                          {assignment.assigned_to && <p><span className="font-medium">Assigned to:</span> {assignment.assigned_to}</p>}
+                          {assignment.target_date && <p><span className="font-medium">Target date:</span> {assignment.target_date}</p>}
+                          {assignment.notes && <p><span className="font-medium">Notes:</span> {assignment.notes}</p>}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+
+          {totalVulnerabilities === 0 && (
+            <Card>
+              <CardContent className="p-6 text-center">
+                <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">No Vulnerabilities to Triage</h3>
+                <p className="text-gray-600">All vulnerabilities in the selected timeframe have been reviewed.</p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
     </div>
   );
 }
