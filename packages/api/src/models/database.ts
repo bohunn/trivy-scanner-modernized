@@ -667,14 +667,20 @@ export class ApiDatabase {
     startDate: Date;
     endDate: Date;
     namespace?: string;
+    namespaces?: string[];
     severities?: string[];
   }): Promise<any> {
-    const { startDate, endDate, namespace, severities } = options;
+    const { startDate, endDate, namespace, namespaces, severities } = options;
     const conditions = [`v.first_detected >= $1`, `v.first_detected <= $2`];
     const params: any[] = [startDate.toISOString(), endDate.toISOString()];
     let paramIndex = 3;
 
-    if (namespace) {
+    // Handle both single namespace and multiple namespaces
+    if (namespaces && namespaces.length > 0) {
+      conditions.push(`w.namespace = ANY($${paramIndex})`);
+      params.push(namespaces);
+      paramIndex++;
+    } else if (namespace) {
       conditions.push(`w.namespace = $${paramIndex}`);
       params.push(namespace);
       paramIndex++;
@@ -687,7 +693,7 @@ export class ApiDatabase {
     }
 
     const result = await this.query(`
-      SELECT
+      SELECT DISTINCT
         v.id,
         v.cve_id,
         v.package_name,
@@ -701,7 +707,9 @@ export class ApiDatabase {
         w.namespace,
         w.name as workload_name,
         w.kind as workload_kind,
-        COUNT(*) OVER (PARTITION BY v.id) as total_instances
+        w.image_name,
+        w.image_tag,
+        COUNT(vi.id) OVER (PARTITION BY v.id, w.id) as total_instances
       FROM vulnerabilities v
       JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
       JOIN workloads w ON vi.workload_id = w.id

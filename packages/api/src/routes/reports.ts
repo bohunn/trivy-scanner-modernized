@@ -12,6 +12,7 @@ const reportQuerySchema = Joi.object({
   start_date: Joi.date().optional(),
   end_date: Joi.date().optional(),
   namespace: Joi.string().optional(),
+  namespaces: Joi.array().items(Joi.string()).optional(),
   severity: Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')).optional(),
   format: Joi.string().valid('json', 'csv', 'pdf').default('json')
 });
@@ -47,12 +48,13 @@ router.get('/executive-summary',
 router.get('/vulnerabilities',
   validateQuery(reportQuerySchema),
   asyncHandler(async (req: any, res: any) => {
-    const { start_date, end_date, namespace, severity, format } = req.query;
+    const { start_date, end_date, namespace, namespaces, severity, format } = req.query;
 
     const report = await db.getVulnerabilityReport({
       startDate: start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
       endDate: end_date ? new Date(end_date) : new Date(),
       namespace,
+      namespaces,
       severities: severity
     });
 
