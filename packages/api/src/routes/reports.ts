@@ -12,7 +12,12 @@ const reportQuerySchema = Joi.object({
   start_date: Joi.date().optional(),
   end_date: Joi.date().optional(),
   namespace: Joi.string().optional(),
-  namespaces: Joi.array().items(Joi.string()).optional(),
+  namespaces: Joi.alternatives().try(
+    Joi.array().items(Joi.string()),
+    Joi.string().custom((value, helpers) => {
+      return value.split(',').map((ns: string) => ns.trim()).filter((ns: string) => ns.length > 0);
+    })
+  ).optional(),
   severity: Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')).optional(),
   format: Joi.string().valid('json', 'csv', 'pdf').default('json')
 });
