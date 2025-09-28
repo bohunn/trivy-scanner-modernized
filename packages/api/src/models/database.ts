@@ -156,13 +156,38 @@ export class ApiDatabase {
   }
 
   async updateVulnerabilityStatus(id: number, status: string): Promise<boolean> {
+    // First ensure the resolved_at column exists
+    await this.ensureResolvedAtColumn();
+
+    const updateFields = ['status = $1'];
+    const params = [status, id];
+
+    // Set resolved_at timestamp when status is resolved
+    if (status === 'resolved') {
+      updateFields.push('resolved_at = NOW()');
+    } else if (status === 'open') {
+      // Clear resolved_at if reopening
+      updateFields.push('resolved_at = NULL');
+    }
+
     const result = await this.query(`
       UPDATE vulnerability_instances
-      SET status = $1
+      SET ${updateFields.join(', ')}
       WHERE vulnerability_id = $2
-    `, [status, id]);
+    `, params);
 
     return result.rowCount > 0;
+  }
+
+  private async ensureResolvedAtColumn(): Promise<void> {
+    try {
+      await this.query(`
+        ALTER TABLE vulnerability_instances
+        ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP WITH TIME ZONE
+      `);
+    } catch {
+      // Column might already exist, ignore error
+    }
   }
 
   // Comments operations
@@ -298,7 +323,7 @@ export class ApiDatabase {
       },
       recent_scans: parseInt(scansResult.rows[0].count),
       active_escalations: parseInt(escalationsResult.rows[0].count),
-      avg_resolution_time_days: 0 // TODO: Calculate this
+      avg_resolution_time_days: await this.calculateAvgResolutionTimeDays()
     };
   }
 
@@ -342,8 +367,8 @@ export class ApiDatabase {
       high_sla_compliance: Math.max(0, 100 - (parseInt(row.overdue_high) / totalHigh * 100)),
       overdue_critical: parseInt(row.overdue_critical),
       overdue_high: parseInt(row.overdue_high),
-      avg_time_to_triage: 0, // TODO: Calculate from comments
-      escalation_rate: 0 // TODO: Calculate from escalations
+      avg_time_to_triage: await this.calculateAvgTimeToTriageDays(),
+      escalation_rate: await this.calculateEscalationRate()
     };
   }
 
@@ -952,5 +977,81 @@ export class ApiDatabase {
     }
 
     return csvRows.join('\n');
+  }
+
+  // Metric calculation methods
+  private async calculateAvgResolutionTimeDays(): Promise<number> {
+    try {
+      // Ensure the resolved_at column exists
+      await this.ensureResolvedAtColumn();
+
+      const result = await this.query(`
+        SELECT AVG(EXTRACT(EPOCH FROM (vi.resolved_at - v.first_detected))/86400) as avg_days
+        FROM vulnerabilities v
+        JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+        WHERE vi.status = 'resolved'
+          AND vi.resolved_at IS NOT NULL
+          AND v.first_detected IS NOT NULL
+      `);
+
+      const avgDays = result.rows[0]?.avg_days;
+      return avgDays ? Math.round(parseFloat(avgDays) * 10) / 10 : 0; // Round to 1 decimal
+    } catch (error) {
+      console.error('Error calculating avg resolution time:', error);
+      return 0;
+    }
+  }
+
+  private async calculateAvgTimeToTriageDays(): Promise<number> {
+    try {
+      const result = await this.query(`
+        SELECT AVG(EXTRACT(EPOCH FROM (c.created_at - v.first_detected))/86400) as avg_days
+        FROM vulnerabilities v
+        JOIN comments c ON v.id = c.vulnerability_id
+        WHERE c.comment_type = 'triage'
+          AND v.first_detected IS NOT NULL
+          AND c.created_at IS NOT NULL
+          AND c.created_at = (
+            SELECT MIN(created_at)
+            FROM comments
+            WHERE vulnerability_id = v.id
+            AND comment_type = 'triage'
+          )
+      `);
+
+      const avgDays = result.rows[0]?.avg_days;
+      return avgDays ? Math.round(parseFloat(avgDays) * 10) / 10 : 0; // Round to 1 decimal
+    } catch (error) {
+      console.error('Error calculating avg triage time:', error);
+      return 0;
+    }
+  }
+
+  private async calculateEscalationRate(): Promise<number> {
+    try {
+      const result = await this.query(`
+        WITH escalation_stats AS (
+          SELECT
+            COUNT(DISTINCT v.id) as total_vulnerabilities,
+            COUNT(DISTINCT e.vulnerability_id) as escalated_vulnerabilities
+          FROM vulnerabilities v
+          LEFT JOIN escalations e ON v.id = e.vulnerability_id
+          WHERE v.severity IN ('CRITICAL', 'HIGH') -- Only consider high-impact vulnerabilities
+        )
+        SELECT
+          CASE
+            WHEN total_vulnerabilities > 0
+            THEN (escalated_vulnerabilities::float / total_vulnerabilities::float) * 100
+            ELSE 0
+          END as escalation_rate
+        FROM escalation_stats
+      `);
+
+      const rate = result.rows[0]?.escalation_rate;
+      return rate ? Math.round(parseFloat(rate) * 10) / 10 : 0; // Round to 1 decimal
+    } catch (error) {
+      console.error('Error calculating escalation rate:', error);
+      return 0;
+    }
   }
 }

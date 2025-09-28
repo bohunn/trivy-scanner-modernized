@@ -10,13 +10,16 @@ data:
       production: "prod"
       staging: "staging"
       development: "dev"
+      trading: "trading"
+      redis: "redis"
+      trading-system: "trading-system"
+      argocd: "argocd"
+      kraken-api: "kraken-api"
+      trivy-scanner: "trivy-scanner"
     registries:
       # Any registry can be configured with any name you choose
       # The key is the registry hostname, value is the username
-      "my-gitlab": "gitlab-ci-token"
-      "company-registry": "service-account"
-      "backup-registry": "backup-user"
-      "docker-hub": "my-dockerhub-user"
+      "docker.io": "bohunn"
     scanSettings:
       severity: "CRITICAL,HIGH"
       timeout: "30m"
@@ -33,15 +36,6 @@ data:
   # Base64 encoded registry passwords/tokens
   # To encode: echo -n "your-password" | base64
   #
-  # The scanner supports multiple environment variable patterns for each registry:
-  # 1. Direct registry name (with special chars replaced by underscores)
-  # 2. REGISTRY_AUTH_ prefix + normalized name
-  # 3. REGISTRY_ prefix + base64 encoded name
-  # 4. Direct registry name as-is
-  #
-  # Examples for registry "my-gitlab":
-  MY_GITLAB: eW91ci1naXRsYWItdG9rZW4=              # Pattern 1: normalized name
-  REGISTRY_AUTH_MY_GITLAB: eW91ci1naXRsYWItdG9rZW4= # Pattern 2: with prefix
-  company-registry: eW91ci1jb21wYW55LXBhc3N3b3Jk    # Pattern 4: direct name
-  backup-registry: eW91ci1iYWNrdXAtcGFzc3dvcmQ=     # Any registry name works
-  docker-hub: eW91ci1kb2NrZXJodWItcGFzc3dvcmQ=      # Flexible naming
+  # For Docker Hub (docker.io) using username "bohunn":
+  # Replace the placeholder below with your actual Docker Hub password/token
+  docker-io: <BASE64_ENCODED_DOCKERHUB_PASSWORD>

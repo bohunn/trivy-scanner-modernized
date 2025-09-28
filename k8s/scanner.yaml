@@ -18,7 +18,7 @@ spec:
       labels:
         app: trivy-scanner
     spec:
-      # No serviceAccountName - using kubeconfig authentication
+      serviceAccountName: trivy-scanner
       containers:
       - name: scanner
         image: bohunn/trivy-scanner-modernized-scanner:latest
@@ -42,8 +42,10 @@ spec:
           value: "/app/config/config.yaml"
         - name: REGISTRY_AUTH_PATH
           value: "/app/secrets/registry-auth"
-        - name: KUBECONFIG
-          value: "/app/kubeconfig/config"
+        - name: DB_REPO
+          value: "ghcr.io/aquasecurity/trivy-db"
+        - name: JAVA_DB_REPO
+          value: "ghcr.io/aquasecurity/trivy-java-db"
         volumeMounts:
         - name: trivy-cache
           mountPath: /tmp/trivy
@@ -51,9 +53,6 @@ spec:
           mountPath: /app/config
         - name: registry-auth
           mountPath: /app/secrets/registry-auth
-          readOnly: true
-        - name: kubeconfig
-          mountPath: /app/kubeconfig
           readOnly: true
         resources:
           requests:
@@ -71,9 +70,6 @@ spec:
       - name: registry-auth
         secret:
           secretName: trivy-registry-auth
-      - name: kubeconfig
-        secret:
-          secretName: trivy-kubeconfig
 ---
 apiVersion: v1
 kind: Service
