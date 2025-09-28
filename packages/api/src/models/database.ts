@@ -524,13 +524,23 @@ export class ApiDatabase {
 
   async createTriageSession(session: any): Promise<number> {
     const result = await this.query(`
-      INSERT INTO triage_sessions (session_date, attendees, notes)
-      VALUES ($1, $2, $3)
+      INSERT INTO triage_sessions (
+        session_date,
+        status,
+        attendees,
+        notes,
+        prep_lead,
+        prep_notes
+      )
+      VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING id
     `, [
       session.session_date,
-      session.attendees,
-      session.notes
+      session.status || 'PREPARING',
+      session.attendees || [],
+      session.notes,
+      session.prep_lead,
+      session.prep_notes
     ]);
 
     return result.rows[0].id;
@@ -564,6 +574,212 @@ export class ApiDatabase {
     ]);
 
     return result.rows[0].id;
+  }
+
+  // Enhanced triage system methods
+  async createTriagePreparation(prep: any): Promise<number> {
+    const result = await this.query(`
+      INSERT INTO triage_preparations (
+        session_id, vulnerability_id, prep_status, prep_notes,
+        preliminary_decision, priority_flag, prep_by
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING id
+    `, [
+      prep.session_id,
+      prep.vulnerability_id,
+      prep.prep_status || 'pending',
+      prep.prep_notes,
+      prep.preliminary_decision,
+      prep.priority_flag || 'medium',
+      prep.prep_by
+    ]);
+
+    return result.rows[0].id;
+  }
+
+  async updateTriagePreparation(id: number, updates: any): Promise<boolean> {
+    const setClause = Object.keys(updates).map((key, index) => `${key} = $${index + 2}`).join(', ');
+    const values = [id, ...Object.values(updates)];
+
+    const result = await this.query(`
+      UPDATE triage_preparations
+      SET ${setClause}
+      WHERE id = $1
+    `, values);
+
+    return result.rowCount > 0;
+  }
+
+  async getTriagePreparations(sessionId: number): Promise<any[]> {
+    const result = await this.query(`
+      SELECT
+        tp.*,
+        v.cve_id,
+        v.package_name,
+        v.severity,
+        v.title
+      FROM triage_preparations tp
+      JOIN vulnerabilities v ON tp.vulnerability_id = v.id
+      WHERE tp.session_id = $1
+      ORDER BY tp.priority_flag DESC, tp.prep_at ASC
+    `, [sessionId]);
+
+    return result.rows;
+  }
+
+  async createTriageBulkPlan(plan: any): Promise<number> {
+    const result = await this.query(`
+      INSERT INTO triage_bulk_plans (
+        session_id, name, description, filters, estimated_count,
+        action, metadata, created_during_prep
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      RETURNING id
+    `, [
+      plan.session_id,
+      plan.name,
+      plan.description,
+      JSON.stringify(plan.filters),
+      plan.estimated_count || 0,
+      plan.action,
+      JSON.stringify(plan.metadata || {}),
+      plan.created_during_prep !== false
+    ]);
+
+    return result.rows[0].id;
+  }
+
+  async getTriageBulkPlans(sessionId: number): Promise<any[]> {
+    const result = await this.query(`
+      SELECT *
+      FROM triage_bulk_plans
+      WHERE session_id = $1
+      ORDER BY created_at ASC
+    `, [sessionId]);
+
+    return result.rows.map((row: any) => ({
+      ...row,
+      filters: typeof row.filters === 'string' ? JSON.parse(row.filters) : row.filters,
+      metadata: typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata
+    }));
+  }
+
+  async executeBulkPlan(planId: number, executedBy: string): Promise<number> {
+    // First get the plan
+    const planResult = await this.query(`
+      SELECT * FROM triage_bulk_plans WHERE id = $1
+    `, [planId]);
+
+    if (planResult.rows.length === 0) {
+      throw new Error('Bulk plan not found');
+    }
+
+    const plan = planResult.rows[0];
+    const filters = typeof plan.filters === 'string' ? JSON.parse(plan.filters) : plan.filters;
+
+    // Build query to find matching vulnerabilities
+    let whereConditions = ['1 = 1'];
+    const queryParams = [];
+    let paramIndex = 1;
+
+    if (filters.severity && filters.severity.length > 0) {
+      whereConditions.push(`v.severity = ANY($${paramIndex})`);
+      queryParams.push(filters.severity);
+      paramIndex++;
+    }
+
+    if (filters.namespace && filters.namespace.length > 0) {
+      whereConditions.push(`w.namespace = ANY($${paramIndex})`);
+      queryParams.push(filters.namespace);
+      paramIndex++;
+    }
+
+    // Find matching vulnerabilities
+    const vulnResult = await this.query(`
+      SELECT DISTINCT v.id
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
+      WHERE ${whereConditions.join(' AND ')}
+      AND vi.status = 'open'
+    `, queryParams);
+
+    const vulnerabilityIds = vulnResult.rows.map((row: any) => row.id);
+
+    if (vulnerabilityIds.length === 0) {
+      return 0;
+    }
+
+    // Create bulk operation record
+    const operationResult = await this.query(`
+      INSERT INTO triage_bulk_operations (
+        session_id, bulk_plan_id, vulnerability_ids, operation_type, executed_by
+      )
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING id
+    `, [
+      plan.session_id,
+      planId,
+      vulnerabilityIds,
+      plan.action,
+      executedBy
+    ]);
+
+    // Create individual triage decisions for each vulnerability
+    for (const vulnId of vulnerabilityIds) {
+      await this.query(`
+        INSERT INTO triage_decisions (session_id, vulnerability_id, decision, notes)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (session_id, vulnerability_id) DO UPDATE SET
+          decision = EXCLUDED.decision,
+          notes = EXCLUDED.notes
+      `, [
+        plan.session_id,
+        vulnId,
+        plan.action,
+        `Bulk operation: ${plan.name}`
+      ]);
+    }
+
+    // Update plan status
+    await this.query(`
+      UPDATE triage_bulk_plans
+      SET status = 'executed', actual_count = $1, executed_at = NOW(), executed_by = $2
+      WHERE id = $3
+    `, [vulnerabilityIds.length, executedBy, planId]);
+
+    return vulnerabilityIds.length;
+  }
+
+  async getTriageSessionMetrics(sessionId: number): Promise<any> {
+    const result = await this.query(`
+      SELECT * FROM triage_session_metrics WHERE session_id = $1
+    `, [sessionId]);
+
+    return result.rows[0] || null;
+  }
+
+  async updateTriageSessionStatus(sessionId: number, status: string, user?: string): Promise<boolean> {
+    let updateClause = 'status = $2';
+    let params = [sessionId, status];
+
+    if (status === 'ACTIVE') {
+      updateClause += ', session_started_at = NOW()';
+      if (user) {
+        updateClause += ', prep_completed_at = NOW()';
+      }
+    } else if (status === 'COMPLETED') {
+      updateClause += ', completed_at = NOW()';
+    }
+
+    const result = await this.query(`
+      UPDATE triage_sessions
+      SET ${updateClause}
+      WHERE id = $1
+    `, params);
+
+    return result.rowCount > 0;
   }
 
   async getOverdueResolutions(): Promise<any[]> {

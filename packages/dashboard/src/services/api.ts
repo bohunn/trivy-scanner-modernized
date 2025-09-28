@@ -10,7 +10,11 @@ import {
   SLAMetrics,
   VulnerabilityFilters,
   TriageSession,
-  TriageReport
+  TriageReport,
+  TriagePreparation,
+  TriageBulkPlan,
+  TriageBulkOperation,
+  TriageSessionMetrics
 } from '../types';
 
 class ApiService {
@@ -147,17 +151,22 @@ class ApiService {
 
   async createTriageSession(session: {
     session_date: string;
+    status?: string;
     attendees?: string[];
     notes?: string;
+    prep_lead?: string;
+    prep_notes?: string;
   }): Promise<{ id: number; message: string }> {
     const response = await this.api.post('/triage/sessions', session);
     return response.data;
   }
 
   async updateTriageSession(id: number, updates: {
-    status?: 'active' | 'completed' | 'cancelled';
+    status?: 'PREPARING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
     attendees?: string[];
     notes?: string;
+    prep_lead?: string;
+    prep_notes?: string;
   }): Promise<void> {
     await this.api.patch(`/triage/sessions/${id}`, updates);
   }
@@ -176,6 +185,71 @@ class ApiService {
 
   async getOverdueResolutions(): Promise<Array<Vulnerability & { marked_resolved_at: string; affected_workloads: number }>> {
     const response = await this.api.get('/triage/overdue');
+    return response.data;
+  }
+
+  // Enhanced triage system methods
+  async getTriagePreparations(sessionId: number): Promise<TriagePreparation[]> {
+    const response = await this.api.get(`/triage/sessions/${sessionId}/preparations`);
+    return response.data;
+  }
+
+  async createTriagePreparation(prep: {
+    session_id: number;
+    vulnerability_id: number;
+    prep_status?: string;
+    prep_notes?: string;
+    preliminary_decision?: string;
+    priority_flag?: string;
+    prep_by: string;
+  }): Promise<{ id: number; message: string }> {
+    const response = await this.api.post('/triage/preparations', prep);
+    return response.data;
+  }
+
+  async updateTriagePreparation(id: number, updates: {
+    prep_status?: string;
+    prep_notes?: string;
+    preliminary_decision?: string;
+    priority_flag?: string;
+  }): Promise<void> {
+    await this.api.patch(`/triage/preparations/${id}`, updates);
+  }
+
+  async getTriageBulkPlans(sessionId: number): Promise<TriageBulkPlan[]> {
+    const response = await this.api.get(`/triage/sessions/${sessionId}/bulk-plans`);
+    return response.data;
+  }
+
+  async createTriageBulkPlan(plan: {
+    session_id: number;
+    name: string;
+    description?: string;
+    filters: any;
+    estimated_count?: number;
+    action: string;
+    metadata?: any;
+  }): Promise<{ id: number; message: string }> {
+    const response = await this.api.post('/triage/bulk-plans', plan);
+    return response.data;
+  }
+
+  async executeBulkPlan(planId: number, executedBy: string): Promise<{ message: string; affected_vulnerabilities: number }> {
+    const response = await this.api.post(`/triage/bulk-plans/${planId}/execute`, { executed_by: executedBy });
+    return response.data;
+  }
+
+  async updateTriageSessionStatus(sessionId: number, status: string, user?: string): Promise<void> {
+    await this.api.patch(`/triage/sessions/${sessionId}/status`, { status, user });
+  }
+
+  async getTriageSessionById(sessionId: number): Promise<TriageSession> {
+    const response = await this.api.get(`/triage/sessions/${sessionId}`);
+    return response.data;
+  }
+
+  async getTriageSessionMetrics(sessionId: number): Promise<TriageSessionMetrics | null> {
+    const response = await this.api.get(`/triage/sessions/${sessionId}/metrics`);
     return response.data;
   }
 

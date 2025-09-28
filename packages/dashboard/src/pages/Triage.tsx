@@ -8,14 +8,35 @@ import {
   Clock,
   CheckCircle2,
   X,
-  Save
+  Save,
+  FileText,
+  Target,
+  Flag,
+  Settings,
+  Play,
+  Pause,
+  BarChart3
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import apiService from '../services/api';
 import { formatDate, formatRelativeTime } from '../utils';
-import { TriageSession } from '../types';
+import { TriageSession, TriagePreparation, TriageBulkPlan, Vulnerability } from '../types';
+
+const STATUS_COLORS = {
+  PREPARING: 'text-blue-600 bg-blue-50 border-blue-200',
+  ACTIVE: 'text-green-600 bg-green-50 border-green-200',
+  COMPLETED: 'text-gray-600 bg-gray-50 border-gray-200',
+  CANCELLED: 'text-red-600 bg-red-50 border-red-200'
+};
+
+const PRIORITY_COLORS = {
+  critical: 'text-red-600 bg-red-50 border-red-200',
+  high: 'text-orange-600 bg-orange-50 border-orange-200',
+  medium: 'text-yellow-600 bg-yellow-50 border-yellow-200',
+  low: 'text-blue-600 bg-blue-50 border-blue-200'
+};
 
 const SEVERITY_COLORS = {
   CRITICAL: 'text-red-600 bg-red-50 border-red-200',
@@ -26,649 +47,616 @@ const SEVERITY_COLORS = {
 };
 
 export function Triage() {
-  const [view, setView] = useState<'prepare' | 'session' | 'history'>('prepare');
+  const [currentSession, setCurrentSession] = useState<TriageSession | null>(null);
   const [selectedDays, setSelectedDays] = useState(7);
   const [selectedNamespace, setSelectedNamespace] = useState('');
-  const [currentSession, setCurrentSession] = useState<TriageSession | null>(null);
+  const [prepLead, setPrepLead] = useState('');
+  const [prepNotes, setPrepNotes] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
   const [attendees, setAttendees] = useState<string[]>(['']);
-  const [triageDecisions, setTriageDecisions] = useState<Record<number, string>>({});
-  const [assignmentData, setAssignmentData] = useState<Record<number, { assigned_to?: string; target_date?: string; notes?: string }>>({});
 
   const queryClient = useQueryClient();
 
+  // Get all triage sessions
+  const { data: sessions, isLoading: sessionsLoading } = useQuery({
+    queryKey: ['enhanced-triage-sessions'],
+    queryFn: () => apiService.getTriageSessions()
+  });
+
+  // Get vulnerabilities for preparation
   const { data: triageReport, isLoading: reportLoading } = useQuery({
     queryKey: ['triage-report', selectedDays, selectedNamespace],
     queryFn: () => apiService.getTriageReport(selectedDays, selectedNamespace || undefined),
-    enabled: view === 'prepare'
+    enabled: !currentSession
   });
 
-  const { data: sessions, isLoading: sessionsLoading } = useQuery({
-    queryKey: ['triage-sessions'],
-    queryFn: () => apiService.getTriageSessions(),
-    enabled: view === 'history'
+  // Get preparations for current session
+  const { data: preparations, isLoading: preparationsLoading } = useQuery({
+    queryKey: ['triage-preparations', currentSession?.id],
+    queryFn: () => apiService.getTriagePreparations(currentSession!.id),
+    enabled: !!currentSession && currentSession.status === 'PREPARING'
   });
 
-  // Get vulnerabilities for active session
-  const { data: sessionTriageReport, isLoading: sessionDataLoading } = useQuery({
-    queryKey: ['session-triage-data', selectedDays, selectedNamespace],
-    queryFn: () => apiService.getTriageReport(selectedDays, selectedNamespace || undefined),
-    enabled: view === 'session' && !!currentSession
+  // Get bulk plans for current session
+  const { data: bulkPlans, isLoading: bulkPlansLoading } = useQuery({
+    queryKey: ['triage-bulk-plans', currentSession?.id],
+    queryFn: () => apiService.getTriageBulkPlans(currentSession!.id),
+    enabled: !!currentSession
   });
 
+  // Get session metrics
+  const { data: sessionMetrics } = useQuery({
+    queryKey: ['triage-session-metrics', currentSession?.id],
+    queryFn: () => apiService.getTriageSessionMetrics(currentSession!.id),
+    enabled: !!currentSession && currentSession.status !== 'PREPARING'
+  });
+
+  // Create new session mutation
   const createSessionMutation = useMutation({
-    mutationFn: (sessionData: { session_date: string; attendees: string[]; notes?: string }) =>
-      apiService.createTriageSession(sessionData),
+    mutationFn: (sessionData: {
+      session_date: string;
+      status: string;
+      prep_lead?: string;
+      prep_notes?: string;
+      attendees?: string[];
+      notes?: string;
+    }) => apiService.createTriageSession(sessionData),
     onSuccess: (data) => {
-      setCurrentSession({
-        id: data.id,
-        session_date: new Date().toISOString(),
-        attendees,
-        status: 'active',
-        notes: sessionNotes,
-        created_at: new Date().toISOString()
+      queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
+      // Fetch the created session
+      apiService.getTriageSessionById(data.id).then(session => {
+        setCurrentSession(session);
       });
-      setView('session');
-      queryClient.invalidateQueries({ queryKey: ['triage-sessions'] });
     }
   });
 
-
-  const completeSessionMutation = useMutation({
-    mutationFn: (sessionId: number) =>
-      apiService.updateTriageSession(sessionId, { status: 'completed' }),
+  // Update session status mutation
+  const updateSessionStatusMutation = useMutation({
+    mutationFn: ({ sessionId, status, user }: { sessionId: number; status: string; user?: string }) =>
+      apiService.updateTriageSessionStatus(sessionId, status, user),
     onSuccess: () => {
-      setView('history');
-      setCurrentSession(null);
-      queryClient.invalidateQueries({ queryKey: ['triage-sessions'] });
+      queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
+      if (currentSession) {
+        apiService.getTriageSessionById(currentSession.id).then(session => {
+          setCurrentSession(session);
+        });
+      }
     }
   });
 
-  const makeDecisionMutation = useMutation({
-    mutationFn: (decisionData: {
+  // Create preparation mutation
+  const createPreparationMutation = useMutation({
+    mutationFn: (prepData: {
       session_id: number;
       vulnerability_id: number;
-      decision: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
-      assigned_to?: string;
-      target_date?: string;
-      notes?: string;
-    }) => apiService.createTriageDecision(decisionData),
-    onSuccess: (_, variables) => {
-      // Mark decision as made locally
-      setTriageDecisions(prev => ({ ...prev, [variables.vulnerability_id]: variables.decision }));
+      prep_status?: string;
+      prep_notes?: string;
+      preliminary_decision?: string;
+      priority_flag?: string;
+      prep_by: string;
+    }) => apiService.createTriagePreparation(prepData),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['triage-preparations'] });
     }
   });
 
-  const handleStartSession = () => {
-    const filteredAttendees = attendees.filter(a => a.trim());
-    createSessionMutation.mutate({
-      session_date: new Date().toISOString(),
-      attendees: filteredAttendees,
+  // Create bulk plan mutation
+  const createBulkPlanMutation = useMutation({
+    mutationFn: (planData: {
+      session_id: number;
+      name: string;
+      description?: string;
+      filters: any;
+      action: string;
+      metadata?: any;
+    }) => apiService.createTriageBulkPlan(planData),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['triage-bulk-plans'] });
+    }
+  });
+
+  const startNewSession = () => {
+    const sessionData = {
+      session_date: new Date().toISOString().split('T')[0],
+      status: 'PREPARING',
+      prep_lead: prepLead,
+      prep_notes: prepNotes,
+      attendees: attendees.filter(a => a.trim()),
       notes: sessionNotes
+    };
+    createSessionMutation.mutate(sessionData);
+  };
+
+  const transitionToActive = () => {
+    if (currentSession) {
+      updateSessionStatusMutation.mutate({
+        sessionId: currentSession.id,
+        status: 'ACTIVE',
+        user: prepLead || 'unknown'
+      });
+    }
+  };
+
+  const completeSession = () => {
+    if (currentSession) {
+      updateSessionStatusMutation.mutate({
+        sessionId: currentSession.id,
+        status: 'COMPLETED'
+      });
+    }
+  };
+
+  const addPreparationEntry = (vulnerability: Vulnerability, priority: string, decision?: string, notes?: string) => {
+    if (!currentSession) return;
+
+    createPreparationMutation.mutate({
+      session_id: currentSession.id,
+      vulnerability_id: vulnerability.id,
+      prep_status: decision ? 'reviewed' : 'flagged',
+      prep_notes: notes,
+      preliminary_decision: decision,
+      priority_flag: priority,
+      prep_by: prepLead || 'unknown'
     });
   };
 
-  const handleCompleteSession = () => {
-    if (currentSession) {
-      completeSessionMutation.mutate(currentSession.id);
-    }
+  const createBulkPlan = (name: string, filters: any, action: string, description?: string) => {
+    if (!currentSession) return;
+
+    createBulkPlanMutation.mutate({
+      session_id: currentSession.id,
+      name,
+      description,
+      filters,
+      action,
+      metadata: { reason: description }
+    });
   };
 
-  if (view === 'prepare') {
-    return (
-      <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Triage Meeting Preparation</h1>
-            <p className="text-gray-600">Generate and review triage report for your IT-SEC meeting</p>
-          </div>
-          <div className="flex space-x-2">
-            <Button
-              variant="outline"
-              onClick={() => setView('history')}
-            >
-              View History
-            </Button>
-          </div>
-        </div>
+  // Render session overview
+  const renderSessionOverview = () => (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold">Enhanced Triage Sessions</h2>
+        <Button onClick={() => setCurrentSession(null)} disabled={!currentSession}>
+          <Plus className="w-4 h-4 mr-2" />
+          New Session
+        </Button>
+      </div>
 
-        {/* Report Configuration */}
+      {!currentSession && (
         <Card>
           <CardHeader>
-            <CardTitle>Report Configuration</CardTitle>
+            <CardTitle>Start New Triage Session</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Preparation Lead
+              </label>
+              <input
+                type="text"
+                value={prepLead}
+                onChange={(e) => setPrepLead(e.target.value)}
+                placeholder="your.email@company.com"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Preparation Notes
+              </label>
+              <textarea
+                value={prepNotes}
+                onChange={(e) => setPrepNotes(e.target.value)}
+                placeholder="Initial notes for the preparation phase..."
+                rows={3}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Team Attendees (for later session)
+              </label>
+              {attendees.map((attendee, index) => (
+                <div key={index} className="flex gap-2 mb-2">
+                  <input
+                    type="text"
+                    value={attendee}
+                    onChange={(e) => {
+                      const newAttendees = [...attendees];
+                      newAttendees[index] = e.target.value;
+                      setAttendees(newAttendees);
+                    }}
+                    placeholder="team.member@company.com"
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  {attendees.length > 1 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setAttendees(attendees.filter((_, i) => i !== index))}
+                    >
+                      <X className="w-4 h-4" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAttendees([...attendees, ''])}
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Add Attendee
+              </Button>
+            </div>
+
+            <Button
+              onClick={startNewSession}
+              disabled={!prepLead.trim() || createSessionMutation.isPending}
+              className="w-full"
+            >
+              {createSessionMutation.isPending ? 'Creating...' : 'Start Preparation Phase'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Current Session Status */}
+      {currentSession && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <FileText className="w-5 h-5" />
+              Current Session
+              <Badge className={STATUS_COLORS[currentSession.status]}>
+                {currentSession.status}
+              </Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Time Range
-                </label>
+                <p className="text-sm text-gray-600">Session Date</p>
+                <p className="font-medium">{formatDate(currentSession.session_date)}</p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-600">Prep Lead</p>
+                <p className="font-medium">{currentSession.prep_lead || 'Not set'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-600">Progress</p>
+                <p className="font-medium">
+                  {currentSession.vulnerabilities_reviewed} reviewed, {currentSession.vulnerabilities_flagged} flagged
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2 mt-4">
+              {currentSession.status === 'PREPARING' && (
+                <Button
+                  onClick={transitionToActive}
+                  disabled={updateSessionStatusMutation.isPending}
+                >
+                  <Play className="w-4 h-4 mr-2" />
+                  Start Team Session
+                </Button>
+              )}
+              {currentSession.status === 'ACTIVE' && (
+                <Button
+                  onClick={completeSession}
+                  disabled={updateSessionStatusMutation.isPending}
+                >
+                  <CheckCircle2 className="w-4 h-4 mr-2" />
+                  Complete Session
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                onClick={() => setCurrentSession(null)}
+              >
+                Back to Overview
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Recent Sessions */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Recent Sessions</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {sessionsLoading ? (
+            <p>Loading sessions...</p>
+          ) : sessions && sessions.length > 0 ? (
+            <div className="space-y-3">
+              {sessions.slice(0, 5).map((session: TriageSession) => (
+                <div
+                  key={session.id}
+                  className="flex items-center justify-between p-3 border rounded-lg cursor-pointer hover:bg-gray-50"
+                  onClick={() => setCurrentSession(session)}
+                >
+                  <div className="flex items-center gap-3">
+                    <Badge className={STATUS_COLORS[session.status]}>
+                      {session.status}
+                    </Badge>
+                    <div>
+                      <p className="font-medium">{formatDate(session.session_date)}</p>
+                      <p className="text-sm text-gray-600">
+                        {session.prep_lead || 'No prep lead'} • {session.decisions_count || 0} decisions
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-sm text-gray-500">
+                    {formatRelativeTime(session.created_at)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-gray-500">No sessions yet. Start your first triage session!</p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+
+  // Render preparation phase
+  const renderPreparationPhase = () => (
+    <div className="space-y-6">
+      <div className="flex items-center gap-4">
+        <Button variant="outline" onClick={() => setCurrentSession(null)}>
+          ← Back
+        </Button>
+        <h2 className="text-2xl font-bold">Preparation Phase</h2>
+        <Badge className={STATUS_COLORS[currentSession!.status]}>
+          {currentSession!.status}
+        </Badge>
+      </div>
+
+      {/* Preparation Controls */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Vulnerabilities for Review</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="mb-4 flex gap-4">
                 <select
                   value={selectedDays}
-                  onChange={(e) => setSelectedDays(parseInt(e.target.value))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                  onChange={(e) => setSelectedDays(Number(e.target.value))}
+                  className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value={7}>Last 7 days</option>
                   <option value={14}>Last 14 days</option>
                   <option value={30}>Last 30 days</option>
                 </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Namespace Filter
-                </label>
                 <input
                   type="text"
                   value={selectedNamespace}
                   onChange={(e) => setSelectedNamespace(e.target.value)}
-                  placeholder="All namespaces"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                  placeholder="Filter by namespace..."
+                  className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-            </div>
-          </CardContent>
-        </Card>
 
-        {/* Report Summary */}
-        {reportLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            {[...Array(4)].map((_, i) => (
-              <Card key={i} className="animate-pulse">
-                <CardContent className="p-6">
-                  <div className="h-16 bg-gray-200 rounded"></div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        ) : triageReport && (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-              <Card>
-                <CardContent className="p-6">
-                  <div className="flex items-center">
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-gray-600">New CVEs</p>
-                      <p className="text-2xl font-bold text-blue-600">{triageReport.summary.new_cves_count}</p>
-                    </div>
-                    <AlertTriangle className="h-8 w-8 text-blue-500" />
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardContent className="p-6">
-                  <div className="flex items-center">
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-gray-600">Overdue Resolutions</p>
-                      <p className="text-2xl font-bold text-orange-600">{triageReport.summary.overdue_resolutions_count}</p>
-                    </div>
-                    <Clock className="h-8 w-8 text-orange-500" />
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardContent className="p-6">
-                  <div className="flex items-center">
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-gray-600">Active Escalations</p>
-                      <p className="text-2xl font-bold text-red-600">{triageReport.summary.active_escalations_count}</p>
-                    </div>
-                    <Users className="h-8 w-8 text-red-500" />
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardContent className="p-6">
-                  <div className="flex items-center">
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-gray-600">Critical Items</p>
-                      <p className="text-2xl font-bold text-purple-600">{triageReport.summary.critical_count}</p>
-                    </div>
-                    <AlertTriangle className="h-8 w-8 text-purple-500" />
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Meeting Setup */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Start Triage Session</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Attendees
-                  </label>
-                  {attendees.map((attendee, index) => (
-                    <div key={index} className="flex space-x-2 mb-2">
-                      <input
-                        type="text"
-                        value={attendee}
-                        onChange={(e) => {
-                          const newAttendees = [...attendees];
-                          newAttendees[index] = e.target.value;
-                          setAttendees(newAttendees);
-                        }}
-                        placeholder="Email or name"
-                        className="flex-1 px-3 py-2 border border-gray-300 rounded-md"
-                      />
-                      {index > 0 && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setAttendees(attendees.filter((_, i) => i !== index))}
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setAttendees([...attendees, ''])}
-                    className="mt-2"
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Attendee
-                  </Button>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Session Notes
-                  </label>
-                  <textarea
-                    value={sessionNotes}
-                    onChange={(e) => setSessionNotes(e.target.value)}
-                    placeholder="Meeting agenda, special considerations..."
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md"
-                    rows={3}
-                  />
-                </div>
-
-                <Button
-                  onClick={handleStartSession}
-                  loading={createSessionMutation.isPending}
-                  className="w-full"
-                >
-                  <Calendar className="h-4 w-4 mr-2" />
-                  Start Triage Session
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Preview Items to Review */}
-            {(triageReport.new_cves.length > 0 || triageReport.overdue_resolutions.length > 0) && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Items to Review in Session</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    {triageReport.new_cves.length > 0 && (
-                      <div>
-                        <h4 className="font-medium text-gray-900 mb-2">New CVEs ({triageReport.new_cves.length})</h4>
-                        <div className="space-y-2">
-                          {triageReport.new_cves.slice(0, 5).map((cve) => (
-                            <div key={cve.id} className="flex items-center justify-between p-2 bg-gray-50 rounded">
-                              <div className="flex items-center space-x-3">
-                                <Badge className={SEVERITY_COLORS[cve.severity]}>
-                                  {cve.severity}
-                                </Badge>
-                                <span className="font-medium">{cve.cve_id}</span>
-                                <span className="text-gray-600">{cve.package_name}</span>
-                              </div>
-                              <span className="text-sm text-gray-500">
-                                {cve.affected_workloads} workload{cve.affected_workloads !== 1 ? 's' : ''}
-                              </span>
-                            </div>
-                          ))}
-                          {triageReport.new_cves.length > 5 && (
-                            <p className="text-sm text-gray-500">
-                              +{triageReport.new_cves.length - 5} more items...
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {triageReport.overdue_resolutions.length > 0 && (
-                      <div>
-                        <h4 className="font-medium text-gray-900 mb-2">Overdue Resolutions ({triageReport.overdue_resolutions.length})</h4>
-                        <div className="space-y-2">
-                          {triageReport.overdue_resolutions.slice(0, 3).map((item) => (
-                            <div key={item.id} className="flex items-center justify-between p-2 bg-orange-50 rounded">
-                              <div className="flex items-center space-x-3">
-                                <Badge className={SEVERITY_COLORS[item.severity]}>
-                                  {item.severity}
-                                </Badge>
-                                <span className="font-medium">{item.cve_id}</span>
-                                <span className="text-gray-600">{item.package_name}</span>
-                              </div>
-                              <span className="text-sm text-orange-600">
-                                Overdue
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </>
-        )}
-      </div>
-    );
-  }
-
-  if (view === 'history') {
-    return (
-      <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Triage Session History</h1>
-            <p className="text-gray-600">Review past triage sessions and decisions</p>
-          </div>
-          <Button onClick={() => setView('prepare')}>
-            <Plus className="h-4 w-4 mr-2" />
-            New Session
-          </Button>
-        </div>
-
-        {sessionsLoading ? (
-          <div className="space-y-4">
-            {[...Array(3)].map((_, i) => (
-              <Card key={i} className="animate-pulse">
-                <CardContent className="p-6">
-                  <div className="h-16 bg-gray-200 rounded"></div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {sessions?.map((session) => (
-              <Card key={session.id}>
-                <CardContent className="p-6">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center space-x-4 mb-2">
-                        <h3 className="text-lg font-semibold">
-                          Triage Session - {formatDate(session.session_date)}
-                        </h3>
-                        <Badge
-                          variant={
-                            session.status === 'completed' ? 'success' :
-                            session.status === 'active' ? 'default' : 'default'
-                          }
-                        >
-                          {session.status}
-                        </Badge>
-                      </div>
-                      <div className="flex items-center space-x-6 text-sm text-gray-500 mb-3">
-                        <span className="flex items-center space-x-1">
-                          <Users className="h-4 w-4" />
-                          <span>{session.attendees.length} attendees</span>
-                        </span>
-                        <span className="flex items-center space-x-1">
-                          <CheckCircle2 className="h-4 w-4" />
-                          <span>{session.decisions_count || 0} decisions</span>
-                        </span>
-                        <span className="flex items-center space-x-1">
-                          <Calendar className="h-4 w-4" />
-                          <span>{formatRelativeTime(session.created_at)}</span>
-                        </span>
-                      </div>
-                      {session.notes && (
-                        <p className="text-gray-700 text-sm">{session.notes}</p>
-                      )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  const handleMakeDecision = async (vulnerabilityId: number, decision: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive') => {
-    if (!currentSession) return;
-
-    const assignmentInfo = assignmentData[vulnerabilityId] || {};
-
-    await makeDecisionMutation.mutateAsync({
-      session_id: currentSession.id,
-      vulnerability_id: vulnerabilityId,
-      decision,
-      assigned_to: decision === 'remediate' ? assignmentInfo.assigned_to : undefined,
-      target_date: decision === 'remediate' ? assignmentInfo.target_date : undefined,
-      notes: assignmentInfo.notes
-    });
-  };
-
-  const updateAssignmentData = (vulnerabilityId: number, field: string, value: string) => {
-    setAssignmentData(prev => ({
-      ...prev,
-      [vulnerabilityId]: {
-        ...prev[vulnerabilityId],
-        [field]: value
-      }
-    }));
-  };
-
-  const allVulnerabilities = sessionTriageReport ? [
-    ...sessionTriageReport.new_cves,
-    ...sessionTriageReport.overdue_resolutions
-  ] : [];
-
-  const totalVulnerabilities = allVulnerabilities.length;
-  const triageCount = Object.keys(triageDecisions).length;
-
-  return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Active Triage Session</h1>
-          <p className="text-gray-600">Session started {formatRelativeTime(currentSession?.created_at || '')}</p>
-        </div>
-        <div className="flex space-x-2">
-          <Button variant="outline" onClick={() => setCurrentSession(null)}>
-            <X className="h-4 w-4 mr-2" />
-            Cancel Session
-          </Button>
-          <Button onClick={handleCompleteSession} loading={completeSessionMutation.isPending}>
-            <Save className="h-4 w-4 mr-2" />
-            Complete Session
-          </Button>
-        </div>
-      </div>
-
-      {/* Progress Tracking */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-medium text-gray-900">Triage Progress</h3>
-              <p className="text-sm text-gray-600">
-                {triageCount} of {totalVulnerabilities} vulnerabilities triaged
-              </p>
-            </div>
-            <div className="flex items-center space-x-2">
-              <div className="w-32 bg-gray-200 rounded-full h-2">
-                <div
-                  className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                  style={{ width: `${totalVulnerabilities > 0 ? (triageCount / totalVulnerabilities) * 100 : 0}%` }}
-                ></div>
-              </div>
-              <span className="text-sm font-medium text-gray-900">
-                {totalVulnerabilities > 0 ? Math.round((triageCount / totalVulnerabilities) * 100) : 0}%
-              </span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Vulnerability List */}
-      {sessionDataLoading ? (
-        <div className="space-y-4">
-          {[...Array(3)].map((_, i) => (
-            <Card key={i} className="animate-pulse">
-              <CardContent className="p-6">
-                <div className="h-20 bg-gray-200 rounded"></div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {allVulnerabilities.map((vuln) => {
-            const isDecided = triageDecisions[vuln.id];
-            const decision = triageDecisions[vuln.id];
-            const assignment = assignmentData[vuln.id] || {};
-
-            return (
-              <Card key={vuln.id} className={`${isDecided ? 'bg-green-50 border-green-200' : ''}`}>
-                <CardContent className="p-6">
-                  <div className="space-y-4">
-                    {/* Vulnerability Details */}
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-3 mb-2">
+              {reportLoading ? (
+                <p>Loading vulnerabilities...</p>
+              ) : triageReport ? (
+                <div className="space-y-4">
+                  {triageReport.new_cves.map((vuln: Vulnerability) => (
+                    <div key={vuln.id} className="border rounded-lg p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
                           <Badge className={SEVERITY_COLORS[vuln.severity]}>
                             {vuln.severity}
                           </Badge>
-                          <h3 className="font-semibold text-lg">{vuln.cve_id}</h3>
-                          {isDecided && (
-                            <Badge variant="success" className="capitalize">
-                              {decision.replace('_', ' ')}
-                            </Badge>
-                          )}
+                          <span className="font-medium">{vuln.cve_id}</span>
+                          <span className="text-gray-600">{vuln.package_name}</span>
                         </div>
-                        <p className="text-gray-700 mb-2">
-                          <span className="font-medium">{vuln.package_name}</span>
-                          {vuln.package_version && ` (${vuln.package_version})`}
-                        </p>
-                        <p className="text-gray-600 text-sm mb-2">{vuln.title}</p>
-                        <p className="text-sm text-gray-500">
-                          Affects {vuln.affected_workloads || 1} workload{(vuln.affected_workloads || 1) !== 1 ? 's' : ''}
-                        </p>
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => addPreparationEntry(vuln, 'high', 'escalate', 'Needs immediate attention')}
+                          >
+                            <Flag className="w-4 h-4 mr-1" />
+                            Flag High Priority
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => addPreparationEntry(vuln, 'medium', 'accept_risk', 'Can be bulk processed')}
+                          >
+                            <Target className="w-4 h-4 mr-1" />
+                            Mark for Bulk
+                          </Button>
+                        </div>
                       </div>
+                      <p className="text-sm text-gray-600">{vuln.title}</p>
+                      <p className="text-xs text-gray-500">
+                        Affects {vuln.affected_workloads} workload(s) • First detected {formatRelativeTime(vuln.first_detected)}
+                      </p>
                     </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-gray-500">No vulnerabilities found for the selected criteria.</p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
-                    {/* Decision Buttons */}
-                    {!isDecided && (
-                      <div className="space-y-4">
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            onClick={() => handleMakeDecision(vuln.id, 'accept_risk')}
-                            variant="outline"
-                            size="sm"
-                            loading={makeDecisionMutation.isPending}
-                          >
-                            Accept Risk
-                          </Button>
-                          <Button
-                            onClick={() => handleMakeDecision(vuln.id, 'false_positive')}
-                            variant="outline"
-                            size="sm"
-                            loading={makeDecisionMutation.isPending}
-                          >
-                            False Positive
-                          </Button>
-                          <Button
-                            onClick={() => handleMakeDecision(vuln.id, 'escalate')}
-                            variant="outline"
-                            size="sm"
-                            loading={makeDecisionMutation.isPending}
-                          >
-                            Escalate
-                          </Button>
-                          <Button
-                            onClick={() => handleMakeDecision(vuln.id, 'remediate')}
-                            variant="primary"
-                            size="sm"
-                            loading={makeDecisionMutation.isPending}
-                          >
-                            Remediate
-                          </Button>
-                        </div>
+        <div className="space-y-6">
+          {/* Preparation Summary */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Preparation Summary</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {preparationsLoading ? (
+                <p>Loading preparations...</p>
+              ) : preparations && preparations.length > 0 ? (
+                <div className="space-y-3">
+                  {Object.entries(
+                    preparations.reduce((acc: any, prep: TriagePreparation) => {
+                      acc[prep.priority_flag] = (acc[prep.priority_flag] || 0) + 1;
+                      return acc;
+                    }, {})
+                  ).map(([priority, count]) => (
+                    <div key={priority} className="flex items-center justify-between">
+                      <Badge className={PRIORITY_COLORS[priority as keyof typeof PRIORITY_COLORS]}>
+                        {priority.toUpperCase()}
+                      </Badge>
+                      <span className="font-medium">{count as number}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-gray-500">No preparations yet.</p>
+              )}
+            </CardContent>
+          </Card>
 
-                        {/* Assignment Fields (show for all decisions) */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-gray-200">
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                              Assign to (optional)
-                            </label>
-                            <input
-                              type="text"
-                              value={assignment.assigned_to || ''}
-                              onChange={(e) => updateAssignmentData(vuln.id, 'assigned_to', e.target.value)}
-                              placeholder="team@company.com"
-                              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                              Target date (optional)
-                            </label>
-                            <input
-                              type="date"
-                              value={assignment.target_date || ''}
-                              onChange={(e) => updateAssignmentData(vuln.id, 'target_date', e.target.value)}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                              Notes (optional)
-                            </label>
-                            <input
-                              type="text"
-                              value={assignment.notes || ''}
-                              onChange={(e) => updateAssignmentData(vuln.id, 'notes', e.target.value)}
-                              placeholder="Additional context..."
-                              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
+          {/* Quick Bulk Plan Creator */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Create Bulk Plan</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Button
+                size="sm"
+                className="w-full"
+                onClick={() => createBulkPlan(
+                  'Accept MEDIUM in dev environments',
+                  { severity: ['MEDIUM'], namespace: ['dev', 'staging'] },
+                  'accept_risk',
+                  'Development environments have acceptable risk tolerance'
+                )}
+              >
+                Accept MEDIUM in dev/staging
+              </Button>
+              <Button
+                size="sm"
+                className="w-full"
+                onClick={() => createBulkPlan(
+                  'False positive LOW vulnerabilities',
+                  { severity: ['LOW'] },
+                  'false_positive',
+                  'Bulk mark LOW severity as false positives after review'
+                )}
+              >
+                Mark LOW as false positive
+              </Button>
+              <Button
+                size="sm"
+                className="w-full"
+                onClick={() => createBulkPlan(
+                  'Escalate CRITICAL vulnerabilities',
+                  { severity: ['CRITICAL'] },
+                  'escalate',
+                  'All critical vulnerabilities require immediate escalation'
+                )}
+              >
+                Escalate all CRITICAL
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
 
-                    {/* Show Decision Summary */}
-                    {isDecided && assignment && (assignment.assigned_to || assignment.target_date || assignment.notes) && (
-                      <div className="bg-gray-50 p-3 rounded-md">
-                        <h4 className="font-medium text-sm text-gray-900 mb-2">Decision Details:</h4>
-                        <div className="text-sm text-gray-700 space-y-1">
-                          {assignment.assigned_to && <p><span className="font-medium">Assigned to:</span> {assignment.assigned_to}</p>}
-                          {assignment.target_date && <p><span className="font-medium">Target date:</span> {assignment.target_date}</p>}
-                          {assignment.notes && <p><span className="font-medium">Notes:</span> {assignment.notes}</p>}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+  // Main render
+  return (
+    <div className="space-y-6">
+      {!currentSession ? (
+        renderSessionOverview()
+      ) : currentSession.status === 'PREPARING' ? (
+        renderPreparationPhase()
+      ) : (
+        <div className="space-y-6">
+          <div className="flex items-center gap-4">
+            <Button variant="outline" onClick={() => setCurrentSession(null)}>
+              ← Back
+            </Button>
+            <h2 className="text-2xl font-bold">
+              {currentSession.status === 'ACTIVE' ? 'Active Session' : 'Completed Session'}
+            </h2>
+            <Badge className={STATUS_COLORS[currentSession.status]}>
+              {currentSession.status}
+            </Badge>
+          </div>
 
-          {totalVulnerabilities === 0 && (
+          {/* Session metrics and bulk plans */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card>
-              <CardContent className="p-6 text-center">
-                <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">No Vulnerabilities to Triage</h3>
-                <p className="text-gray-600">All vulnerabilities in the selected timeframe have been reviewed.</p>
+              <CardHeader>
+                <CardTitle>Session Metrics</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {sessionMetrics ? (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-sm text-gray-600">Total Vulnerabilities</p>
+                      <p className="text-2xl font-bold">{sessionMetrics.total_vulnerabilities}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">Decisions Made</p>
+                      <p className="text-2xl font-bold">{sessionMetrics.decisions_made}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">Bulk Operations</p>
+                      <p className="text-2xl font-bold">{sessionMetrics.bulk_operations_count}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">Efficiency Score</p>
+                      <p className="text-2xl font-bold">
+                        {sessionMetrics.efficiency_score?.toFixed(2) || '0.00'}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <p>Loading metrics...</p>
+                )}
               </CardContent>
             </Card>
-          )}
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Bulk Plans</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {bulkPlansLoading ? (
+                  <p>Loading bulk plans...</p>
+                ) : bulkPlans && bulkPlans.length > 0 ? (
+                  <div className="space-y-3">
+                    {bulkPlans.map((plan: TriageBulkPlan) => (
+                      <div key={plan.id} className="border rounded-lg p-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <h4 className="font-medium">{plan.name}</h4>
+                          <Badge variant="outline">{plan.status}</Badge>
+                        </div>
+                        <p className="text-sm text-gray-600 mb-2">{plan.description}</p>
+                        <div className="flex justify-between text-xs text-gray-500">
+                          <span>Action: {plan.action}</span>
+                          <span>Count: {plan.actual_count || plan.estimated_count}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-gray-500">No bulk plans created.</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </div>
       )}
     </div>

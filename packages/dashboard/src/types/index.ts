@@ -124,10 +124,20 @@ export interface VulnerabilityFilters {
 export interface TriageSession {
   id: number;
   session_date: string;
-  attendees: string[];
-  status: 'active' | 'completed' | 'cancelled';
+  status: 'PREPARING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  attendees?: string[];
   notes?: string;
+  prep_completed_at?: string;
+  session_started_at?: string;
+  prep_lead?: string;
+  prep_notes?: string;
+  vulnerabilities_reviewed: number;
+  vulnerabilities_flagged: number;
+  bulk_operations_planned: number;
+  session_duration_minutes?: number;
+  prep_duration_minutes?: number;
   created_at: string;
+  updated_at: string;
   decisions_count?: number;
   decisions?: TriageDecision[];
 }
@@ -160,4 +170,77 @@ export interface TriageReport {
     active_escalations_count: number;
     critical_count: number;
   };
+}
+
+// Enhanced Triage System Types
+export interface TriagePreparation {
+  id?: number;
+  session_id: number;
+  vulnerability_id: number;
+  prep_status: 'pending' | 'reviewed' | 'flagged' | 'bulk_candidate' | 'needs_discussion';
+  prep_notes?: string;
+  preliminary_decision?: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
+  priority_flag: 'low' | 'medium' | 'high' | 'critical';
+  prep_by: string;
+  prep_at: string;
+  cve_id?: string;
+  package_name?: string;
+  severity?: string;
+  title?: string;
+}
+
+export interface TriageBulkPlan {
+  id?: number;
+  session_id: number;
+  name: string;
+  description?: string;
+  filters: {
+    severity?: string[];
+    namespace?: string[];
+    scanner_type?: string[];
+    package_name?: string[];
+  };
+  estimated_count: number;
+  actual_count: number;
+  status: 'planned' | 'ready' | 'executed' | 'cancelled';
+  action: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
+  metadata?: {
+    reason?: string;
+    assigned_to?: string;
+    target_date?: string;
+  };
+  created_during_prep: boolean;
+  executed_at?: string;
+  executed_by?: string;
+  created_at: string;
+}
+
+export interface TriageBulkOperation {
+  id?: number;
+  session_id: number;
+  bulk_plan_id: number;
+  vulnerability_ids: number[];
+  operation_type: string;
+  metadata?: any;
+  executed_by: string;
+  executed_at: string;
+}
+
+export interface TriageSessionMetrics {
+  session_id: number;
+  total_vulnerabilities: number;
+  decisions_made: number;
+  bulk_operations_count: number;
+  individual_decisions_count: number;
+  prep_duration_minutes?: number;
+  session_duration_minutes?: number;
+  efficiency_score?: number;
+  prep_completion_rate?: number;
+  decision_breakdown?: {
+    accept_risk?: number;
+    escalate?: number;
+    remediate?: number;
+    false_positive?: number;
+  };
+  calculated_at: string;
 }
