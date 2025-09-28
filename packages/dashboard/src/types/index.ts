@@ -187,6 +187,13 @@ export interface TriagePreparation {
   package_name?: string;
   severity?: string;
   title?: string;
+  workloads?: Array<{
+    id: number;
+    name: string;
+    namespace: string;
+    kind: string;
+    image_name?: string;
+  }>;
 }
 
 export interface TriageBulkPlan {
