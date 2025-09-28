@@ -13,7 +13,6 @@ import {
   TriageReport,
   TriagePreparation,
   TriageBulkPlan,
-  TriageBulkOperation,
   TriageSessionMetrics
 } from '../types';
 

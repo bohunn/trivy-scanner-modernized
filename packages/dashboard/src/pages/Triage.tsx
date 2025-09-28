@@ -1,21 +1,13 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Calendar,
-  Users,
   Plus,
-  AlertTriangle,
-  Clock,
   CheckCircle2,
   X,
-  Save,
   FileText,
   Target,
   Flag,
-  Settings,
-  Play,
-  Pause,
-  BarChart3
+  Play
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -52,7 +44,7 @@ export function Triage() {
   const [selectedNamespace, setSelectedNamespace] = useState('');
   const [prepLead, setPrepLead] = useState('');
   const [prepNotes, setPrepNotes] = useState('');
-  const [sessionNotes, setSessionNotes] = useState('');
+  const [sessionNotes] = useState('');
   const [attendees, setAttendees] = useState<string[]>(['']);
 
   const queryClient = useQueryClient();
