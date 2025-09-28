@@ -106,7 +106,9 @@ router.post('/sessions',
     const sessionData = {
       session_date: req.body.session_date,
       attendees: req.body.attendees || [],
-      notes: req.body.notes
+      notes: req.body.notes,
+      prep_lead: req.body.prep_lead,
+      prep_notes: req.body.prep_notes
     };
 
     const sessionId = await db.createTriageSession(sessionData);

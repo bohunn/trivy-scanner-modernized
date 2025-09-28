@@ -585,6 +585,14 @@ export function Triage() {
                           )}
                         </div>
                         <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => window.open(`/vulnerabilities/${vuln.id}`, '_blank')}
+                          >
+                            <ExternalLink className="w-4 h-4 mr-1" />
+                            Details
+                          </Button>
                           {vuln.primary_url && (
                             <Button
                               size="sm"
@@ -592,7 +600,17 @@ export function Triage() {
                               onClick={() => window.open(vuln.primary_url, '_blank')}
                             >
                               <ExternalLink className="w-4 h-4 mr-1" />
-                              View CVE
+                              Advisory
+                            </Button>
+                          )}
+                          {vuln.cve_id && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => window.open(`https://cve.mitre.org/cgi-bin/cvename.cgi?name=${vuln.cve_id}`, '_blank')}
+                            >
+                              <ExternalLink className="w-4 h-4 mr-1" />
+                              CVE Database
                             </Button>
                           )}
                           <Button
@@ -633,18 +651,24 @@ export function Triage() {
                       {/* Affected Images/Workloads */}
                       {vuln.workloads && vuln.workloads.length > 0 && (
                         <div className="border-t pt-3 mt-3">
-                          <p className="text-sm font-medium text-gray-700 mb-2">Affected Images:</p>
-                          <div className="space-y-1">
+                          <p className="text-sm font-medium text-gray-700 mb-2">Affected Images & Namespaces:</p>
+                          <div className="space-y-2">
                             {vuln.workloads.slice(0, 3).map((workload) => (
-                              <div key={workload.id} className="flex items-center gap-2 text-xs">
-                                <Badge variant="default" className="text-xs">
-                                  {workload.namespace}
-                                </Badge>
-                                <span className="text-gray-600">{workload.name}</span>
+                              <div key={workload.id} className="bg-gray-50 rounded-lg p-2 space-y-1">
+                                <div className="flex items-center gap-2 text-xs">
+                                  <Badge variant="default" className="text-xs bg-blue-100 text-blue-800">
+                                    {workload.namespace}
+                                  </Badge>
+                                  <span className="text-gray-600 font-medium">{workload.name}</span>
+                                  <span className="text-gray-500">({workload.kind})</span>
+                                </div>
                                 {workload.image_name && (
-                                  <span className="text-gray-500 font-mono">
-                                    {workload.image_name.split('/').pop()?.split(':')[0]}
-                                  </span>
+                                  <div className="text-xs text-gray-600">
+                                    <span className="font-medium">Image:</span>{' '}
+                                    <span className="font-mono bg-gray-200 px-1 rounded">
+                                      {workload.image_name}
+                                    </span>
+                                  </div>
                                 )}
                               </div>
                             ))}
@@ -899,15 +923,50 @@ export function Triage() {
                       <p className="text-sm text-gray-600">{currentVuln.title}</p>
                     </div>
 
-                    <div>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => window.open(`/vulnerabilities/${currentVuln.vulnerability_id}`, '_blank')}
+                      >
+                        <ExternalLink className="w-4 h-4 mr-2" />
+                        View Details
+                      </Button>
                       <Button
                         variant="outline"
                         onClick={() => window.open(`https://cve.mitre.org/cgi-bin/cvename.cgi?name=${currentVuln.cve_id}`, '_blank')}
                       >
                         <ExternalLink className="w-4 h-4 mr-2" />
-                        View CVE Details
+                        CVE Database
                       </Button>
                     </div>
+
+                    {/* Workload Information */}
+                    {currentVuln.workloads && currentVuln.workloads.length > 0 && (
+                      <div>
+                        <h4 className="font-medium mb-2">Found in Workloads</h4>
+                        <div className="space-y-2">
+                          {currentVuln.workloads.map((workload: any, index: number) => (
+                            <div key={index} className="bg-gray-50 rounded-lg p-2 space-y-1">
+                              <div className="flex items-center gap-2 text-xs">
+                                <Badge variant="default" className="text-xs bg-blue-100 text-blue-800">
+                                  {workload.namespace}
+                                </Badge>
+                                <span className="text-gray-600 font-medium">{workload.name}</span>
+                                <span className="text-gray-500">({workload.kind})</span>
+                              </div>
+                              {workload.image_name && (
+                                <div className="text-xs text-gray-600">
+                                  <span className="font-medium">Image:</span>{' '}
+                                  <span className="font-mono bg-gray-200 px-1 rounded">
+                                    {workload.image_name}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
 
