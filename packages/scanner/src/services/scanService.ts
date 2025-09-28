@@ -227,12 +227,16 @@ export class ScanService {
       }
     };
 
+    const fullImageName = resource.Metadata?.[0]?.RepoTags?.[0];
+    const [imageName, imageTag] = fullImageName?.split(':') || [fullImageName, undefined];
+
     return {
       scan_id: scanId,
       namespace: resource.Namespace,
       name: resource.Name,
       kind: resource.Kind as any,
-      image_name: resource.Metadata?.[0]?.RepoTags?.[0],
+      image_name: imageName,
+      image_tag: imageTag,
       image_created: parseDate(resource.Metadata?.[0]?.ImageConfig?.created),
       base_image_created: parseDate(resource.Metadata?.[0]?.ImageConfig?.history?.[0]?.created),
       created_at: timestamp

@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
       - name: api
-        image: bohunn/trivy-scanner-modernized-api:latest
+        image: bohunn/trivy-scanner-modernized-api:sha-42dcb6f
         env:
         - name: DATABASE_URL
           valueFrom:
