@@ -7,7 +7,8 @@ import {
   FileText,
   Target,
   Flag,
-  Play
+  Play,
+  ExternalLink
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -451,8 +452,21 @@ export function Triage() {
                           </Badge>
                           <span className="font-medium">{vuln.cve_id}</span>
                           <span className="text-gray-600">{vuln.package_name}</span>
+                          {vuln.package_version && (
+                            <span className="text-sm text-gray-500">v{vuln.package_version}</span>
+                          )}
                         </div>
                         <div className="flex gap-2">
+                          {vuln.primary_url && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => window.open(vuln.primary_url, '_blank')}
+                            >
+                              <ExternalLink className="w-4 h-4 mr-1" />
+                              View CVE
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"
@@ -471,10 +485,51 @@ export function Triage() {
                           </Button>
                         </div>
                       </div>
-                      <p className="text-sm text-gray-600">{vuln.title}</p>
-                      <p className="text-xs text-gray-500">
-                        Affects {vuln.affected_workloads} workload(s) • First detected {formatRelativeTime(vuln.first_detected)}
-                      </p>
+
+                      {/* CVE Details */}
+                      <div className="space-y-2">
+                        <p className="text-sm text-gray-600">{vuln.title}</p>
+                        {vuln.description && (
+                          <p className="text-xs text-gray-500 leading-relaxed">{vuln.description}</p>
+                        )}
+                      </div>
+
+                      {/* Affected Images/Workloads */}
+                      {vuln.workloads && vuln.workloads.length > 0 && (
+                        <div className="border-t pt-3 mt-3">
+                          <p className="text-sm font-medium text-gray-700 mb-2">Affected Images:</p>
+                          <div className="space-y-1">
+                            {vuln.workloads.slice(0, 3).map((workload) => (
+                              <div key={workload.id} className="flex items-center gap-2 text-xs">
+                                <Badge variant="outline" className="text-xs">
+                                  {workload.namespace}
+                                </Badge>
+                                <span className="text-gray-600">{workload.name}</span>
+                                {workload.image_name && (
+                                  <span className="text-gray-500 font-mono">
+                                    {workload.image_name.split('/').pop()?.split(':')[0]}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                            {vuln.workloads.length > 3 && (
+                              <p className="text-xs text-gray-500">
+                                +{vuln.workloads.length - 3} more workloads
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Metadata */}
+                      <div className="flex items-center justify-between text-xs text-gray-500 border-t pt-2">
+                        <span>
+                          Affects {vuln.affected_workloads} workload(s) • First detected {formatRelativeTime(vuln.first_detected)}
+                        </span>
+                        {vuln.fixed_version && (
+                          <span className="text-green-600">Fixed in: {vuln.fixed_version}</span>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -515,6 +570,32 @@ export function Triage() {
               )}
             </CardContent>
           </Card>
+
+          {/* Session Transition */}
+          {currentSession?.status === 'PREPARING' && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Ready for Triage Session?</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-sm text-gray-600">
+                  Once you've completed the preparation phase, you can start the active triage session with your team.
+                </p>
+                <Button
+                  onClick={() => updateSessionStatusMutation.mutate({
+                    sessionId: currentSession.id,
+                    status: 'ACTIVE',
+                    user: currentSession.prep_lead || 'system'
+                  })}
+                  disabled={updateSessionStatusMutation.isPending}
+                  className="w-full"
+                >
+                  <Play className="w-4 h-4 mr-2" />
+                  Start Active Triage Session
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Quick Bulk Plan Creator */}
           <Card>
