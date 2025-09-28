@@ -717,13 +717,21 @@ export class ApiDatabase {
       ORDER BY v.severity DESC, v.first_detected DESC
     `, params);
 
+    // Determine namespace display for report period
+    let namespaceDisplay = 'all';
+    if (namespaces && namespaces.length > 0) {
+      namespaceDisplay = namespaces.join(', ');
+    } else if (namespace) {
+      namespaceDisplay = namespace;
+    }
+
     return {
       vulnerabilities: result.rows,
       total_count: result.rows.length,
       report_period: {
         start_date: startDate,
         end_date: endDate,
-        namespace: namespace || 'all'
+        namespace: namespaceDisplay
       }
     };
   }

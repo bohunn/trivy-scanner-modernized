@@ -64,9 +64,18 @@ router.get('/vulnerabilities',
     }
     console.log('DEBUG: namespaces parameter:', namespaces, 'processed:', processedNamespaces);
 
+    // Fix date handling - ensure end_date includes the entire day
+    let startDateObj = start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    let endDateObj = end_date ? new Date(end_date) : new Date();
+
+    // If end_date is just a date string (no time), set it to end of day
+    if (end_date && end_date.match(/^\d{4}-\d{2}-\d{2}$/)) {
+      endDateObj = new Date(end_date + 'T23:59:59.999Z');
+    }
+
     const report = await db.getVulnerabilityReport({
-      startDate: start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-      endDate: end_date ? new Date(end_date) : new Date(),
+      startDate: startDateObj,
+      endDate: endDateObj,
       namespace,
       namespaces: processedNamespaces,
       severities: severity
