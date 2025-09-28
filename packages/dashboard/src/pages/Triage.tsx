@@ -633,7 +633,7 @@ export function Triage() {
                       <div key={plan.id} className="border rounded-lg p-3">
                         <div className="flex items-center justify-between mb-2">
                           <h4 className="font-medium">{plan.name}</h4>
-                          <Badge variant="outline">{plan.status}</Badge>
+                          <Badge variant="default">{plan.status}</Badge>
                         </div>
                         <p className="text-sm text-gray-600 mb-2">{plan.description}</p>
                         <div className="flex justify-between text-xs text-gray-500">
