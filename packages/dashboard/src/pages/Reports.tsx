@@ -86,7 +86,7 @@ export function Reports() {
     queryFn: () => apiService.getVulnerabilityReport({
       ...getDateRange(),
       severity: selectedSeverities.length > 0 ? selectedSeverities : undefined,
-      namespace: selectedNamespaces.length > 0 ? selectedNamespaces[0] : undefined
+      namespaces: selectedNamespaces.length > 0 ? selectedNamespaces : undefined
     }),
     enabled: selectedReport === 'vulnerability'
   });
@@ -113,7 +113,7 @@ export function Reports() {
         const csvData = await apiService.downloadVulnerabilityReport({
           ...getDateRange(),
           severity: selectedSeverities.length > 0 ? selectedSeverities : undefined,
-          namespace: selectedNamespaces.length > 0 ? selectedNamespaces[0] : undefined
+          namespaces: selectedNamespaces.length > 0 ? selectedNamespaces : undefined
         });
 
         const blob = new Blob([csvData], { type: 'text/csv' });
@@ -531,24 +531,30 @@ export function Reports() {
               <>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Select Namespaces (Multi-select)
+                    Select Namespaces (Click to select/deselect)
                   </label>
-                  <select
-                    multiple
-                    value={selectedNamespaces}
-                    onChange={(e) => {
-                      const values = Array.from(e.target.selectedOptions, option => option.value);
-                      setSelectedNamespaces(values);
-                    }}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md h-24"
-                    title="Hold Ctrl/Cmd to select multiple namespaces"
-                  >
+                  <div className="w-full border border-gray-300 rounded-md max-h-32 overflow-y-auto bg-white">
                     {availableNamespaces.map((namespace) => (
-                      <option key={namespace} value={namespace}>
+                      <div
+                        key={namespace}
+                        className={`px-3 py-2 cursor-pointer hover:bg-gray-100 border-b border-gray-100 last:border-b-0 ${
+                          selectedNamespaces.includes(namespace) ? 'bg-blue-50 text-blue-700 font-medium' : ''
+                        }`}
+                        onClick={() => {
+                          if (selectedNamespaces.includes(namespace)) {
+                            setSelectedNamespaces(selectedNamespaces.filter(ns => ns !== namespace));
+                          } else {
+                            setSelectedNamespaces([...selectedNamespaces, namespace]);
+                          }
+                        }}
+                      >
                         {namespace}
-                      </option>
+                        {selectedNamespaces.includes(namespace) && (
+                          <span className="float-right text-blue-600">✓</span>
+                        )}
+                      </div>
                     ))}
-                  </select>
+                  </div>
                   {selectedNamespaces.length > 0 && (
                     <div className="mt-1 text-xs text-gray-600">
                       Selected: {selectedNamespaces.join(', ')}

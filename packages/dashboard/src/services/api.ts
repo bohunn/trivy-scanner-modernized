@@ -193,6 +193,7 @@ class ApiService {
     start_date?: string;
     end_date?: string;
     namespace?: string;
+    namespaces?: string[];
     severity?: string[];
     format?: 'json' | 'csv';
   } = {}): Promise<any> {
@@ -204,6 +205,7 @@ class ApiService {
     start_date?: string;
     end_date?: string;
     namespace?: string;
+    namespaces?: string[];
     severity?: string[];
   } = {}): Promise<string> {
     const response = await this.api.get('/reports/vulnerabilities', {
