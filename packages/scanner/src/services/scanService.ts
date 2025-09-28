@@ -227,8 +227,32 @@ export class ScanService {
       }
     };
 
-    const fullImageName = resource.Metadata?.[0]?.RepoTags?.[0];
-    const [imageName, imageTag] = fullImageName?.split(':') || [fullImageName, undefined];
+    // Try to get image name from RepoTags first (both array and object patterns)
+    let fullImageName = resource.Metadata?.[0]?.RepoTags?.[0] ||
+                       (resource.Metadata as any)?.RepoTags?.[0];
+
+    // If RepoTags is not available, try to extract from error message
+    if (!fullImageName && resource.Error) {
+      const imageMatch = resource.Error.match(/unable to find the specified image "([^"]+)"/);
+      if (imageMatch) {
+        fullImageName = imageMatch[1];
+      }
+    }
+
+    // Split image name and tag
+    let imageName: string | undefined;
+    let imageTag: string | undefined;
+
+    if (fullImageName) {
+      const parts = fullImageName.split(':');
+      if (parts.length === 2) {
+        imageName = parts[0];
+        imageTag = parts[1];
+      } else {
+        imageName = fullImageName;
+        imageTag = 'latest'; // Default tag when not specified
+      }
+    }
 
     return {
       scan_id: scanId,
@@ -237,8 +261,10 @@ export class ScanService {
       kind: resource.Kind as any,
       image_name: imageName,
       image_tag: imageTag,
-      image_created: parseDate(resource.Metadata?.[0]?.ImageConfig?.created),
-      base_image_created: parseDate(resource.Metadata?.[0]?.ImageConfig?.history?.[0]?.created),
+      image_created: parseDate(resource.Metadata?.[0]?.ImageConfig?.created ||
+                                   (resource.Metadata as any)?.ImageConfig?.created),
+      base_image_created: parseDate(resource.Metadata?.[0]?.ImageConfig?.history?.[0]?.created ||
+                                   (resource.Metadata as any)?.ImageConfig?.history?.[0]?.created),
       created_at: timestamp
     };
   }

@@ -9,6 +9,7 @@ const db = new ApiDatabase();
 
 const scanIngestSchema = Joi.object({
   scan: Joi.object({
+    id: Joi.number().optional(),
     namespace: Joi.string().required(),
     scan_label: Joi.string().required(),
     status: Joi.string().valid('running', 'completed', 'failed').required(),
@@ -19,11 +20,13 @@ const scanIngestSchema = Joi.object({
   }).required(),
   workloads: Joi.array().items(
     Joi.object({
+      id: Joi.number().optional(),
       scan_id: Joi.number().optional(),
       namespace: Joi.string().required(),
       name: Joi.string().required(),
       kind: Joi.string().valid('Deployment', 'StatefulSet', 'Pod', 'CronJob').required(),
       image_name: Joi.string().optional(),
+      image_tag: Joi.string().optional(),
       image_created: Joi.date().optional(),
       base_image_created: Joi.date().optional(),
       created_at: Joi.date().required(),
@@ -86,14 +89,15 @@ router.post('/ingest',
       for (const workload of workloads) {
         // Create workload
         const workloadResult = await db.query(
-          `INSERT INTO workloads (scan_id, namespace, name, kind, image_name, image_created, base_image_created, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+          `INSERT INTO workloads (scan_id, namespace, name, kind, image_name, image_tag, image_created, base_image_created, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
           [
             actualScanId,
             workload.namespace,
             workload.name,
             workload.kind,
             workload.image_name || null,
+            workload.image_tag || null,
             workload.image_created || null,
             workload.base_image_created || null,
             workload.created_at
