@@ -14,9 +14,7 @@ const reportQuerySchema = Joi.object({
   namespace: Joi.string().optional(),
   namespaces: Joi.alternatives().try(
     Joi.array().items(Joi.string()),
-    Joi.string().custom((value, helpers) => {
-      return value.split(',').map((ns: string) => ns.trim()).filter((ns: string) => ns.length > 0);
-    })
+    Joi.string()
   ).optional(),
   severity: Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')).optional(),
   format: Joi.string().valid('json', 'csv', 'pdf').default('json')
@@ -56,7 +54,14 @@ router.get('/vulnerabilities',
     const { start_date, end_date, namespace, namespaces, severity, format } = req.query;
 
     // Ensure namespaces is properly formatted as array
-    const processedNamespaces = namespaces ? (Array.isArray(namespaces) ? namespaces : [namespaces]) : undefined;
+    let processedNamespaces = undefined;
+    if (namespaces) {
+      if (Array.isArray(namespaces)) {
+        processedNamespaces = namespaces;
+      } else if (typeof namespaces === 'string') {
+        processedNamespaces = namespaces.split(',').map(ns => ns.trim()).filter(ns => ns.length > 0);
+      }
+    }
     console.log('DEBUG: namespaces parameter:', namespaces, 'processed:', processedNamespaces);
 
     const report = await db.getVulnerabilityReport({
