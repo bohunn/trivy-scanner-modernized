@@ -8,7 +8,11 @@ import {
   Target,
   Flag,
   Play,
-  ExternalLink
+  ExternalLink,
+  MessageSquare,
+  ChevronLeft,
+  ChevronRight,
+  SkipForward
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -47,6 +51,11 @@ export function Triage() {
   const [prepNotes, setPrepNotes] = useState('');
   const [sessionNotes] = useState('');
   const [attendees, setAttendees] = useState<string[]>(['']);
+  const [selectedSeverities, setSelectedSeverities] = useState<string[]>(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']);
+  const [selectedVulns, setSelectedVulns] = useState<Set<number>>(new Set());
+  const [showCommentModal, setShowCommentModal] = useState<{ vulnId: number; vulnCve: string } | null>(null);
+  const [commentText, setCommentText] = useState('');
+  const [currentTriageIndex, setCurrentTriageIndex] = useState(0);
 
   const queryClient = useQueryClient();
 
@@ -67,7 +76,7 @@ export function Triage() {
   const { data: preparations, isLoading: preparationsLoading } = useQuery({
     queryKey: ['triage-preparations', currentSession?.id],
     queryFn: () => apiService.getTriagePreparations(currentSession!.id),
-    enabled: !!currentSession && currentSession.status === 'PREPARING'
+    enabled: !!currentSession && (currentSession.status === 'PREPARING' || currentSession.status === 'ACTIVE')
   });
 
   // Get bulk plans for current session
@@ -420,33 +429,152 @@ export function Triage() {
               <CardTitle>Vulnerabilities for Review</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="mb-4 flex gap-4">
-                <select
-                  value={selectedDays}
-                  onChange={(e) => setSelectedDays(Number(e.target.value))}
-                  className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value={7}>Last 7 days</option>
-                  <option value={14}>Last 14 days</option>
-                  <option value={30}>Last 30 days</option>
-                </select>
-                <input
-                  type="text"
-                  value={selectedNamespace}
-                  onChange={(e) => setSelectedNamespace(e.target.value)}
-                  placeholder="Filter by namespace..."
-                  className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+              <div className="mb-4 space-y-4">
+                <div className="flex gap-4">
+                  <select
+                    value={selectedDays}
+                    onChange={(e) => setSelectedDays(Number(e.target.value))}
+                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value={7}>Last 7 days</option>
+                    <option value={14}>Last 14 days</option>
+                    <option value={30}>Last 30 days</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={selectedNamespace}
+                    onChange={(e) => setSelectedNamespace(e.target.value)}
+                    placeholder="Filter by namespace..."
+                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                {/* Severity Filtering */}
+                <div className="border rounded-lg p-3 bg-gray-50">
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-sm font-medium text-gray-700">
+                      Severity Filter
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-sm">
+                      <input
+                        type="checkbox"
+                        checked={triageReport && selectedVulns.size === triageReport.new_cves.filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity)).length}
+                        onChange={(e) => {
+                          if (!triageReport) return;
+                          const filteredVulns = triageReport.new_cves.filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity));
+                          if (e.target.checked) {
+                            setSelectedVulns(new Set(filteredVulns.map((vuln: Vulnerability) => vuln.id)));
+                          } else {
+                            setSelectedVulns(new Set());
+                          }
+                        }}
+                        className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
+                      />
+                      Select All Visible
+                    </label>
+                  </div>
+                  <div className="flex gap-3 flex-wrap">
+                    {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((severity) => (
+                      <label key={severity} className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedSeverities.includes(severity)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedSeverities([...selectedSeverities, severity]);
+                            } else {
+                              setSelectedSeverities(selectedSeverities.filter(s => s !== severity));
+                            }
+                          }}
+                          className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
+                        />
+                        <Badge className={SEVERITY_COLORS[severity as keyof typeof SEVERITY_COLORS]}>
+                          {severity}
+                        </Badge>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bulk Actions */}
+                {selectedVulns.size > 0 && (
+                  <div className="border rounded-lg p-3 bg-blue-50 border-blue-200">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-blue-700">
+                        {selectedVulns.size} vulnerability{selectedVulns.size > 1 ? 's' : ''} selected
+                      </span>
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const filteredVulns = triageReport?.new_cves
+                              .filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity)) || [];
+                            filteredVulns.forEach((vuln: Vulnerability) => {
+                              if (selectedVulns.has(vuln.id)) {
+                                addPreparationEntry(vuln, 'high', 'escalate', 'Bulk flagged as high priority');
+                              }
+                            });
+                            setSelectedVulns(new Set());
+                          }}
+                        >
+                          <Flag className="w-4 h-4 mr-1" />
+                          Flag High Priority
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const filteredVulns = triageReport?.new_cves
+                              .filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity)) || [];
+                            filteredVulns.forEach((vuln: Vulnerability) => {
+                              if (selectedVulns.has(vuln.id)) {
+                                addPreparationEntry(vuln, 'medium', 'accept_risk', 'Bulk marked for acceptance');
+                              }
+                            });
+                            setSelectedVulns(new Set());
+                          }}
+                        >
+                          <Target className="w-4 h-4 mr-1" />
+                          Mark for Bulk
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setSelectedVulns(new Set())}
+                        >
+                          Clear Selection
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {reportLoading ? (
                 <p>Loading vulnerabilities...</p>
               ) : triageReport ? (
                 <div className="space-y-4">
-                  {triageReport.new_cves.map((vuln: Vulnerability) => (
+                  {triageReport.new_cves
+                    .filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity))
+                    .map((vuln: Vulnerability) => (
                     <div key={vuln.id} className="border rounded-lg p-4 space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedVulns.has(vuln.id)}
+                            onChange={(e) => {
+                              const newSelected = new Set(selectedVulns);
+                              if (e.target.checked) {
+                                newSelected.add(vuln.id);
+                              } else {
+                                newSelected.delete(vuln.id);
+                              }
+                              setSelectedVulns(newSelected);
+                            }}
+                            className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
+                          />
                           <Badge className={SEVERITY_COLORS[vuln.severity]}>
                             {vuln.severity}
                           </Badge>
@@ -482,6 +610,14 @@ export function Triage() {
                           >
                             <Target className="w-4 h-4 mr-1" />
                             Mark for Bulk
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setShowCommentModal({ vulnId: vuln.id, vulnCve: vuln.cve_id })}
+                          >
+                            <MessageSquare className="w-4 h-4 mr-1" />
+                            Add Comment
                           </Button>
                         </div>
                       </div>
@@ -646,6 +782,220 @@ export function Triage() {
     </div>
   );
 
+  // Render active triage session with CVE navigation
+  const renderActiveTriageSession = () => {
+    if (!preparations || preparations.length === 0) {
+      return (
+        <div className="text-center py-12">
+          <p className="text-gray-500 text-lg">No prepared vulnerabilities for this session.</p>
+          <p className="text-gray-400 text-sm mt-2">Please complete the preparation phase first.</p>
+        </div>
+      );
+    }
+
+    // Get prioritized vulnerabilities from preparations (high priority first)
+    const prioritizedVulns = preparations
+      .filter(prep => prep.priority_flag === 'high' || prep.prep_notes)
+      .sort((a, b) => {
+        const priorityOrder = { 'critical': 0, 'high': 1, 'medium': 2, 'low': 3 };
+        return priorityOrder[a.priority_flag as keyof typeof priorityOrder] - priorityOrder[b.priority_flag as keyof typeof priorityOrder];
+      });
+
+    if (prioritizedVulns.length === 0) {
+      return (
+        <div className="text-center py-12">
+          <p className="text-gray-500 text-lg">No prioritized vulnerabilities found.</p>
+          <p className="text-gray-400 text-sm mt-2">Flag vulnerabilities during preparation to see them here.</p>
+        </div>
+      );
+    }
+
+    const currentVuln = prioritizedVulns[currentTriageIndex];
+    if (!currentVuln) return null;
+
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center gap-4">
+          <Button variant="outline" onClick={() => setCurrentSession(null)}>
+            ← Back
+          </Button>
+          <h2 className="text-2xl font-bold">Active Triage Session</h2>
+          <Badge className={STATUS_COLORS[currentSession!.status]}>
+            {currentSession!.status}
+          </Badge>
+          <div className="ml-auto text-sm text-gray-600">
+            {currentTriageIndex + 1} of {prioritizedVulns.length} prioritized CVEs
+          </div>
+        </div>
+
+        {/* Navigation Controls */}
+        <div className="flex items-center justify-between bg-gray-50 p-4 rounded-lg">
+          <Button
+            variant="outline"
+            onClick={() => setCurrentTriageIndex(Math.max(0, currentTriageIndex - 1))}
+            disabled={currentTriageIndex === 0}
+          >
+            <ChevronLeft className="w-4 h-4 mr-2" />
+            Previous
+          </Button>
+
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCurrentTriageIndex(0)}
+              disabled={currentTriageIndex === 0}
+            >
+              First
+            </Button>
+            <span className="px-3 py-2 text-sm bg-white rounded border">
+              {currentTriageIndex + 1} / {prioritizedVulns.length}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCurrentTriageIndex(prioritizedVulns.length - 1)}
+              disabled={currentTriageIndex === prioritizedVulns.length - 1}
+            >
+              Last
+            </Button>
+          </div>
+
+          <Button
+            variant="outline"
+            onClick={() => setCurrentTriageIndex(Math.min(prioritizedVulns.length - 1, currentTriageIndex + 1))}
+            disabled={currentTriageIndex === prioritizedVulns.length - 1}
+          >
+            Next
+            <ChevronRight className="w-4 h-4 ml-2" />
+          </Button>
+        </div>
+
+        {/* Current CVE Display */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Current CVE: {currentVuln.cve_id || 'N/A'}</CardTitle>
+                  <Badge className={PRIORITY_COLORS[currentVuln.priority_flag as keyof typeof PRIORITY_COLORS]}>
+                    {currentVuln.priority_flag?.toUpperCase()} PRIORITY
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* CVE Details */}
+                {currentVuln.cve_id && (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <Badge className={SEVERITY_COLORS[currentVuln.severity as keyof typeof SEVERITY_COLORS] || SEVERITY_COLORS.UNKNOWN}>
+                        {currentVuln.severity || 'UNKNOWN'}
+                      </Badge>
+                      <span className="text-gray-600">{currentVuln.package_name}</span>
+                    </div>
+
+                    <div>
+                      <h4 className="font-medium mb-2">Description</h4>
+                      <p className="text-sm text-gray-600">{currentVuln.title}</p>
+                    </div>
+
+                    <div>
+                      <Button
+                        variant="outline"
+                        onClick={() => window.open(`https://cve.mitre.org/cgi-bin/cvename.cgi?name=${currentVuln.cve_id}`, '_blank')}
+                      >
+                        <ExternalLink className="w-4 h-4 mr-2" />
+                        View CVE Details
+                      </Button>
+                    </div>
+                  </>
+                )}
+
+                {/* Preparation Notes */}
+                {currentVuln.prep_notes && (
+                  <div>
+                    <h4 className="font-medium mb-2">Preparation Notes</h4>
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                      <p className="text-sm text-blue-800">{currentVuln.prep_notes}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Preliminary Decision */}
+                {currentVuln.preliminary_decision && (
+                  <div>
+                    <h4 className="font-medium mb-2">Preliminary Decision</h4>
+                    <Badge variant="default">{currentVuln.preliminary_decision.replace('_', ' ').toUpperCase()}</Badge>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Decision Panel */}
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Make Decision</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button className="w-full justify-start" variant="outline">
+                  <CheckCircle2 className="w-4 h-4 mr-2 text-green-600" />
+                  Accept Risk
+                </Button>
+                <Button className="w-full justify-start" variant="outline">
+                  <Flag className="w-4 h-4 mr-2 text-orange-600" />
+                  Escalate
+                </Button>
+                <Button className="w-full justify-start" variant="outline">
+                  <Target className="w-4 h-4 mr-2 text-blue-600" />
+                  Remediate
+                </Button>
+                <Button className="w-full justify-start" variant="outline">
+                  <X className="w-4 h-4 mr-2 text-red-600" />
+                  False Positive
+                </Button>
+                <Button className="w-full justify-start" variant="outline">
+                  <SkipForward className="w-4 h-4 mr-2 text-gray-600" />
+                  Skip for Now
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Session Progress */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Session Progress</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span>Prioritized CVEs</span>
+                    <span>{prioritizedVulns.length}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span>Reviewed</span>
+                    <span>{currentTriageIndex + 1}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span>Remaining</span>
+                    <span>{prioritizedVulns.length - currentTriageIndex - 1}</span>
+                  </div>
+                  <div className="w-full bg-gray-200 rounded-full h-2 mt-3">
+                    <div
+                      className="bg-blue-600 h-2 rounded-full"
+                      style={{ width: `${((currentTriageIndex + 1) / prioritizedVulns.length) * 100}%` }}
+                    ></div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   // Main render
   return (
     <div className="space-y-6">
@@ -653,6 +1003,8 @@ export function Triage() {
         renderSessionOverview()
       ) : currentSession.status === 'PREPARING' ? (
         renderPreparationPhase()
+      ) : currentSession.status === 'ACTIVE' ? (
+        renderActiveTriageSession()
       ) : (
         <div className="space-y-6">
           <div className="flex items-center gap-4">
@@ -660,7 +1012,7 @@ export function Triage() {
               ← Back
             </Button>
             <h2 className="text-2xl font-bold">
-              {currentSession.status === 'ACTIVE' ? 'Active Session' : 'Completed Session'}
+              {currentSession.status === 'COMPLETED' ? 'Completed Session' : 'Session'}
             </h2>
             <Badge className={STATUS_COLORS[currentSession.status]}>
               {currentSession.status}
@@ -729,6 +1081,70 @@ export function Triage() {
                 )}
               </CardContent>
             </Card>
+          </div>
+        </div>
+      )}
+
+      {/* Comment Modal */}
+      {showCommentModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Add Comment to {showCommentModal.vulnCve}</h3>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setShowCommentModal(null);
+                  setCommentText('');
+                }}
+              >
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Comment
+                </label>
+                <textarea
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Add your comment about this vulnerability..."
+                  rows={4}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div className="flex gap-2 justify-end">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setShowCommentModal(null);
+                    setCommentText('');
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={() => {
+                    if (commentText.trim() && currentSession) {
+                      addPreparationEntry(
+                        { id: showCommentModal.vulnId } as Vulnerability,
+                        'medium',
+                        'pending',
+                        commentText.trim()
+                      );
+                      setShowCommentModal(null);
+                      setCommentText('');
+                    }
+                  }}
+                  disabled={!commentText.trim()}
+                >
+                  <MessageSquare className="w-4 h-4 mr-2" />
+                  Add Comment
+                </Button>
+              </div>
+            </div>
           </div>
         </div>
       )}

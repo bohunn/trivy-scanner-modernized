@@ -21,7 +21,7 @@ spec:
       serviceAccountName: trivy-scanner
       containers:
       - name: scanner
-        image: bohunn/trivy-scanner-modernized-scanner:sha-efd6043
+        image: bohunn/trivy-scanner-modernized-scanner:sha-16d2511
         env:
         - name: DATABASE_URL
           valueFrom:

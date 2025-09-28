@@ -14,7 +14,8 @@ ALTER TABLE triage_sessions
   ADD COLUMN IF NOT EXISTS vulnerabilities_flagged INTEGER DEFAULT 0,
   ADD COLUMN IF NOT EXISTS bulk_operations_planned INTEGER DEFAULT 0,
   ADD COLUMN IF NOT EXISTS session_duration_minutes INTEGER,
-  ADD COLUMN IF NOT EXISTS prep_duration_minutes INTEGER;
+  ADD COLUMN IF NOT EXISTS prep_duration_minutes INTEGER,
+  ADD COLUMN IF NOT EXISTS completed_at TIMESTAMP;
 
 -- Update status enum to include new phases
 -- Note: In PostgreSQL, we need to handle enum updates carefully
