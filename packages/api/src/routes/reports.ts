@@ -55,11 +55,15 @@ router.get('/vulnerabilities',
   asyncHandler(async (req: any, res: any) => {
     const { start_date, end_date, namespace, namespaces, severity, format } = req.query;
 
+    // Ensure namespaces is properly formatted as array
+    const processedNamespaces = namespaces ? (Array.isArray(namespaces) ? namespaces : [namespaces]) : undefined;
+    console.log('DEBUG: namespaces parameter:', namespaces, 'processed:', processedNamespaces);
+
     const report = await db.getVulnerabilityReport({
       startDate: start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
       endDate: end_date ? new Date(end_date) : new Date(),
       namespace,
-      namespaces,
+      namespaces: processedNamespaces,
       severities: severity
     });
 
