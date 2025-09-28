@@ -22,25 +22,25 @@ export const triageSessionSchema = Joi.object({
   session_date: Joi.date().required(),
   status: Joi.string().valid('PREPARING', 'ACTIVE', 'COMPLETED', 'CANCELLED').optional(),
   attendees: Joi.array().items(Joi.string()).optional(),
-  notes: Joi.string().optional(),
-  prep_lead: Joi.string().optional(),
-  prep_notes: Joi.string().optional()
+  notes: Joi.string().allow('').optional(),
+  prep_lead: Joi.string().allow('').optional(),
+  prep_notes: Joi.string().allow('').optional()
 });
 
 const triageDecisionSchema = Joi.object({
   session_id: Joi.number().integer().required(),
   vulnerability_id: Joi.number().integer().required(),
   decision: Joi.string().valid('accept_risk', 'escalate', 'remediate', 'false_positive').required(),
-  assigned_to: Joi.string().max(100).optional(),
+  assigned_to: Joi.string().allow('').max(100).optional(),
   target_date: Joi.date().optional(),
-  notes: Joi.string().optional()
+  notes: Joi.string().allow('').optional()
 });
 
 export const triagePreparationSchema = Joi.object({
   session_id: Joi.number().integer().required(),
   vulnerability_id: Joi.number().integer().required(),
   prep_status: Joi.string().valid('pending', 'reviewed', 'flagged', 'bulk_candidate', 'needs_discussion').optional(),
-  prep_notes: Joi.string().optional(),
+  prep_notes: Joi.string().allow('').optional(),
   preliminary_decision: Joi.string().valid('accept_risk', 'escalate', 'remediate', 'false_positive').optional(),
   priority_flag: Joi.string().valid('low', 'medium', 'high', 'critical').optional(),
   prep_by: Joi.string().required()
@@ -49,7 +49,7 @@ export const triagePreparationSchema = Joi.object({
 export const triageBulkPlanSchema = Joi.object({
   session_id: Joi.number().integer().required(),
   name: Joi.string().required(),
-  description: Joi.string().optional(),
+  description: Joi.string().allow('').optional(),
   filters: Joi.object({
     severity: Joi.array().items(Joi.string()).optional(),
     namespace: Joi.array().items(Joi.string()).optional(),
@@ -58,8 +58,8 @@ export const triageBulkPlanSchema = Joi.object({
   }).required(),
   action: Joi.string().valid('accept_risk', 'escalate', 'remediate', 'false_positive').required(),
   metadata: Joi.object({
-    reason: Joi.string().optional(),
-    assigned_to: Joi.string().optional(),
+    reason: Joi.string().allow('').optional(),
+    assigned_to: Joi.string().allow('').optional(),
     target_date: Joi.date().optional()
   }).optional()
 });
