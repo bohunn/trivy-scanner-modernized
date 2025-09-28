@@ -501,7 +501,7 @@ export function Triage() {
                           <div className="space-y-1">
                             {vuln.workloads.slice(0, 3).map((workload) => (
                               <div key={workload.id} className="flex items-center gap-2 text-xs">
-                                <Badge variant="outline" className="text-xs">
+                                <Badge variant="default" className="text-xs">
                                   {workload.namespace}
                                 </Badge>
                                 <span className="text-gray-600">{workload.name}</span>
