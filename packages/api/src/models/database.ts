@@ -396,7 +396,7 @@ export class ApiDatabase {
     // Get new CVEs with workload details
     if (namespace) {
       newCvesResult = await this.query(`
-        SELECT DISTINCT ON (v.id)
+        SELECT
           v.id,
           v.cve_id,
           v.package_name,
@@ -407,7 +407,7 @@ export class ApiDatabase {
           v.primary_url,
           v.first_detected,
           v.fixed_version,
-          COUNT(DISTINCT vi.id) OVER (PARTITION BY v.id) as affected_workloads,
+          COUNT(DISTINCT vi.id) as affected_workloads,
           JSON_AGG(DISTINCT jsonb_build_object(
             'id', w.id,
             'name', w.name,
@@ -415,18 +415,19 @@ export class ApiDatabase {
             'kind', w.kind,
             'image_name', w.image_name,
             'image_tag', w.image_tag
-          )) OVER (PARTITION BY v.id) as workloads
+          )) as workloads
         FROM vulnerabilities v
         JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
         JOIN workloads w ON vi.workload_id = w.id
         WHERE v.first_detected > NOW() - INTERVAL '1 day' * $1
         AND w.namespace = $2
         AND vi.status = 'open'
-        ORDER BY v.id, v.severity DESC, v.first_detected DESC
+        GROUP BY v.id, v.cve_id, v.package_name, v.package_version, v.severity, v.title, v.description, v.primary_url, v.first_detected, v.fixed_version
+        ORDER BY v.severity DESC, v.first_detected DESC
       `, [days, namespace]);
     } else {
       newCvesResult = await this.query(`
-        SELECT DISTINCT ON (v.id)
+        SELECT
           v.id,
           v.cve_id,
           v.package_name,
@@ -437,7 +438,7 @@ export class ApiDatabase {
           v.primary_url,
           v.first_detected,
           v.fixed_version,
-          COUNT(DISTINCT vi.id) OVER (PARTITION BY v.id) as affected_workloads,
+          COUNT(DISTINCT vi.id) as affected_workloads,
           JSON_AGG(DISTINCT jsonb_build_object(
             'id', w.id,
             'name', w.name,
@@ -445,13 +446,14 @@ export class ApiDatabase {
             'kind', w.kind,
             'image_name', w.image_name,
             'image_tag', w.image_tag
-          )) OVER (PARTITION BY v.id) as workloads
+          )) as workloads
         FROM vulnerabilities v
         JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
         JOIN workloads w ON vi.workload_id = w.id
         WHERE v.first_detected > NOW() - INTERVAL '1 day' * $1
         AND vi.status = 'open'
-        ORDER BY v.id, v.severity DESC, v.first_detected DESC
+        GROUP BY v.id, v.cve_id, v.package_name, v.package_version, v.severity, v.title, v.description, v.primary_url, v.first_detected, v.fixed_version
+        ORDER BY v.severity DESC, v.first_detected DESC
       `, [days]);
     }
 
@@ -636,8 +638,16 @@ export class ApiDatabase {
 
   async getTriagePreparations(sessionId: number): Promise<any[]> {
     const result = await this.query(`
-      SELECT DISTINCT ON (tp.id)
-        tp.*,
+      SELECT
+        tp.id,
+        tp.session_id,
+        tp.vulnerability_id,
+        tp.prep_status,
+        tp.prep_notes,
+        tp.preliminary_decision,
+        tp.priority_flag,
+        tp.prep_by,
+        tp.prep_at,
         v.cve_id,
         v.package_name,
         v.package_version,
@@ -646,20 +656,24 @@ export class ApiDatabase {
         v.description,
         v.primary_url,
         v.fixed_version,
-        JSON_AGG(DISTINCT jsonb_build_object(
-          'id', w.id,
-          'name', w.name,
-          'namespace', w.namespace,
-          'kind', w.kind,
-          'image_name', w.image_name,
-          'image_tag', w.image_tag
-        )) OVER (PARTITION BY tp.id) as workloads
+        COALESCE(
+          JSON_AGG(DISTINCT jsonb_build_object(
+            'id', w.id,
+            'name', w.name,
+            'namespace', w.namespace,
+            'kind', w.kind,
+            'image_name', w.image_name,
+            'image_tag', w.image_tag
+          )) FILTER (WHERE w.id IS NOT NULL),
+          '[]'::json
+        ) as workloads
       FROM triage_preparations tp
       JOIN vulnerabilities v ON tp.vulnerability_id = v.id
       LEFT JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
       LEFT JOIN workloads w ON vi.workload_id = w.id
       WHERE tp.session_id = $1
-      ORDER BY tp.id, tp.priority_flag DESC, tp.prep_at ASC
+      GROUP BY tp.id, tp.session_id, tp.vulnerability_id, tp.prep_status, tp.prep_notes, tp.preliminary_decision, tp.priority_flag, tp.prep_by, tp.prep_at, v.cve_id, v.package_name, v.package_version, v.severity, v.title, v.description, v.primary_url, v.fixed_version
+      ORDER BY tp.priority_flag DESC, tp.prep_at ASC
     `, [sessionId]);
 
     return result.rows;
