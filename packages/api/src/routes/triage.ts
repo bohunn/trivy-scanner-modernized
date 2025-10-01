@@ -149,6 +149,19 @@ router.patch('/sessions/:id',
   })
 );
 
+// Complete triage session
+router.post('/sessions/:id/complete',
+  validateParams(idParamSchema),
+  asyncHandler(async (req: any, res: any) => {
+    const sessionId = parseInt(req.params.id);
+    const result = await db.completeTriageSession(sessionId);
+    res.json({
+      message: 'Triage session completed successfully',
+      ...result
+    });
+  })
+);
+
 // Add decision to triage session
 router.post('/decisions',
   validateBody(triageDecisionSchema),

@@ -212,6 +212,40 @@ export class ApiDatabase {
     return result.rows[0].id;
   }
 
+  async getVulnerabilityTriageInfo(vulnerabilityId: number): Promise<any> {
+    const result = await this.query(`
+      SELECT
+        tp.prep_notes,
+        tp.prep_status,
+        tp.priority_flag,
+        tp.prep_by,
+        tp.prep_at,
+        td.decision,
+        td.assigned_to,
+        td.target_date,
+        td.notes as decision_notes,
+        td.created_at as decision_at,
+        vi.status as instance_status,
+        e.status as escalation_status,
+        e.reason as escalation_reason,
+        c.comment,
+        c.author as comment_author,
+        c.created_at as comment_at,
+        c.comment_type
+      FROM vulnerabilities v
+      LEFT JOIN triage_preparations tp ON v.id = tp.vulnerability_id
+      LEFT JOIN triage_decisions td ON v.id = td.vulnerability_id
+      LEFT JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      LEFT JOIN escalations e ON v.id = e.vulnerability_id
+      LEFT JOIN comments c ON v.id = c.vulnerability_id
+      WHERE v.id = $1
+      ORDER BY td.created_at DESC NULLS LAST, c.created_at DESC NULLS LAST
+      LIMIT 1
+    `, [vulnerabilityId]);
+
+    return result.rows[0] || null;
+  }
+
   // Escalations operations
   async getEscalations(): Promise<(Escalation & { vulnerability: Vulnerability })[]> {
     const result = await this.query(`
@@ -585,20 +619,108 @@ export class ApiDatabase {
   }
 
   async createTriageDecision(decision: any): Promise<number> {
-    const result = await this.query(`
-      INSERT INTO triage_decisions (session_id, vulnerability_id, decision, assigned_to, target_date, notes)
-      VALUES ($1, $2, $3, $4, $5, $6)
-      RETURNING id
-    `, [
-      decision.session_id,
-      decision.vulnerability_id,
-      decision.decision,
-      decision.assigned_to,
-      decision.target_date,
-      decision.notes
-    ]);
+    // Start a transaction for decision and follow-up actions
+    await this.query('BEGIN');
 
-    return result.rows[0].id;
+    try {
+      // Insert the decision record
+      const result = await this.query(`
+        INSERT INTO triage_decisions (session_id, vulnerability_id, decision, assigned_to, target_date, notes)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id
+      `, [
+        decision.session_id,
+        decision.vulnerability_id,
+        decision.decision,
+        decision.assigned_to,
+        decision.target_date,
+        decision.notes
+      ]);
+
+      const decisionId = result.rows[0].id;
+
+      // Perform follow-up actions based on decision type
+      switch (decision.decision) {
+        case 'accept_risk':
+          // Update all instances of this vulnerability to accepted_risk
+          await this.query(`
+            UPDATE vulnerability_instances
+            SET status = 'accepted_risk'
+            WHERE vulnerability_id = $1
+          `, [decision.vulnerability_id]);
+
+          // Add comment explaining risk acceptance
+          await this.query(`
+            INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+            VALUES ($1, $2, $3, 'triage')
+          `, [
+            decision.vulnerability_id,
+            decision.assigned_to || 'Triage Team',
+            decision.notes || 'Risk accepted during triage session'
+          ]);
+          break;
+
+        case 'escalate':
+          // Create escalation record
+          await this.query(`
+            INSERT INTO escalations (vulnerability_id, escalation_level, escalated_by, reason, status)
+            VALUES ($1, 1, $2, $3, 'pending')
+          `, [
+            decision.vulnerability_id,
+            decision.assigned_to || 'Triage Team',
+            decision.notes || 'Escalated during triage session'
+          ]);
+
+          // Add comment about escalation
+          await this.query(`
+            INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+            VALUES ($1, $2, $3, 'escalation')
+          `, [
+            decision.vulnerability_id,
+            decision.assigned_to || 'Triage Team',
+            decision.notes || 'Escalated for security review'
+          ]);
+          break;
+
+        case 'remediate':
+          // Keep vulnerability instances as 'open' for remediation tracking
+          // Add comment with remediation plan
+          await this.query(`
+            INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+            VALUES ($1, $2, $3, 'triage')
+          `, [
+            decision.vulnerability_id,
+            decision.assigned_to || 'Triage Team',
+            `Remediation assigned${decision.assigned_to ? ' to ' + decision.assigned_to : ''}${decision.target_date ? ' with target date ' + decision.target_date : ''}. ${decision.notes || ''}`
+          ]);
+          break;
+
+        case 'false_positive':
+          // Update all instances to false_positive
+          await this.query(`
+            UPDATE vulnerability_instances
+            SET status = 'false_positive'
+            WHERE vulnerability_id = $1
+          `, [decision.vulnerability_id]);
+
+          // Add comment with false positive justification
+          await this.query(`
+            INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+            VALUES ($1, $2, $3, 'triage')
+          `, [
+            decision.vulnerability_id,
+            decision.assigned_to || 'Triage Team',
+            decision.notes || 'Marked as false positive during triage'
+          ]);
+          break;
+      }
+
+      await this.query('COMMIT');
+      return decisionId;
+    } catch (error) {
+      await this.query('ROLLBACK');
+      throw error;
+    }
   }
 
   // Enhanced triage system methods
@@ -831,6 +953,107 @@ export class ApiDatabase {
     `, params);
 
     return result.rowCount > 0;
+  }
+
+  async completeTriageSession(sessionId: number): Promise<any> {
+    await this.query('BEGIN');
+
+    try {
+      // Get session details
+      const sessionResult = await this.query(`
+        SELECT * FROM triage_sessions WHERE id = $1
+      `, [sessionId]);
+
+      if (sessionResult.rows.length === 0) {
+        throw new Error('Session not found');
+      }
+
+      const session = sessionResult.rows[0];
+
+      // Calculate session duration
+      const sessionDuration = session.session_started_at
+        ? Math.round((Date.now() - new Date(session.session_started_at).getTime()) / (1000 * 60))
+        : 0;
+
+      const prepDuration = session.prep_completed_at && session.session_started_at
+        ? Math.round((new Date(session.session_started_at).getTime() - new Date(session.prep_completed_at).getTime()) / (1000 * 60))
+        : 0;
+
+      // Get decision counts
+      const decisionsResult = await this.query(`
+        SELECT
+          COUNT(*) as total_decisions,
+          COUNT(*) FILTER (WHERE decision = 'accept_risk') as accept_risk_count,
+          COUNT(*) FILTER (WHERE decision = 'escalate') as escalate_count,
+          COUNT(*) FILTER (WHERE decision = 'remediate') as remediate_count,
+          COUNT(*) FILTER (WHERE decision = 'false_positive') as false_positive_count
+        FROM triage_decisions
+        WHERE session_id = $1
+      `, [sessionId]);
+
+      const decisions = decisionsResult.rows[0];
+
+      // Update session with completion info
+      await this.query(`
+        UPDATE triage_sessions
+        SET
+          status = 'COMPLETED',
+          completed_at = NOW(),
+          session_duration_minutes = $2,
+          prep_duration_minutes = $3
+        WHERE id = $1
+      `, [sessionId, sessionDuration, prepDuration]);
+
+      // Calculate and upsert metrics
+      await this.query(`
+        INSERT INTO triage_session_metrics (
+          session_id, total_vulnerabilities, decisions_made,
+          individual_decisions_count, session_duration_minutes,
+          prep_duration_minutes, decision_breakdown, calculated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+        ON CONFLICT (session_id) DO UPDATE SET
+          total_vulnerabilities = EXCLUDED.total_vulnerabilities,
+          decisions_made = EXCLUDED.decisions_made,
+          individual_decisions_count = EXCLUDED.individual_decisions_count,
+          session_duration_minutes = EXCLUDED.session_duration_minutes,
+          prep_duration_minutes = EXCLUDED.prep_duration_minutes,
+          decision_breakdown = EXCLUDED.decision_breakdown,
+          calculated_at = NOW()
+      `, [
+        sessionId,
+        decisions.total_decisions,
+        decisions.total_decisions,
+        decisions.total_decisions,
+        sessionDuration,
+        prepDuration,
+        JSON.stringify({
+          accept_risk: parseInt(decisions.accept_risk_count),
+          escalate: parseInt(decisions.escalate_count),
+          remediate: parseInt(decisions.remediate_count),
+          false_positive: parseInt(decisions.false_positive_count)
+        })
+      ]);
+
+      await this.query('COMMIT');
+
+      return {
+        session_id: sessionId,
+        status: 'COMPLETED',
+        total_decisions: parseInt(decisions.total_decisions),
+        session_duration_minutes: sessionDuration,
+        prep_duration_minutes: prepDuration,
+        decision_breakdown: {
+          accept_risk: parseInt(decisions.accept_risk_count),
+          escalate: parseInt(decisions.escalate_count),
+          remediate: parseInt(decisions.remediate_count),
+          false_positive: parseInt(decisions.false_positive_count)
+        }
+      };
+    } catch (error) {
+      await this.query('ROLLBACK');
+      throw error;
+    }
   }
 
   async getOverdueResolutions(): Promise<any[]> {

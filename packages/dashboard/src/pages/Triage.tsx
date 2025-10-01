@@ -173,6 +173,15 @@ export function Triage() {
     }
   });
 
+  // Complete triage session mutation
+  const completeSessionMutation = useMutation({
+    mutationFn: (sessionId: number) => apiService.completeTriageSession(sessionId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['triage-sessions'] });
+      queryClient.invalidateQueries({ queryKey: ['triage-session-metrics'] });
+    }
+  });
+
   const startNewSession = () => {
     const sessionData = {
       session_date: new Date().toISOString().split('T')[0],
@@ -197,10 +206,7 @@ export function Triage() {
 
   const completeSession = () => {
     if (currentSession) {
-      updateSessionStatusMutation.mutate({
-        sessionId: currentSession.id,
-        status: 'COMPLETED'
-      });
+      completeSessionMutation.mutate(currentSession.id);
     }
   };
 
@@ -386,7 +392,7 @@ export function Triage() {
               {currentSession.status === 'ACTIVE' && (
                 <Button
                   onClick={completeSession}
-                  disabled={updateSessionStatusMutation.isPending}
+                  disabled={completeSessionMutation.isPending}
                 >
                   <CheckCircle2 className="w-4 h-4 mr-2" />
                   Complete Session

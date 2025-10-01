@@ -74,4 +74,12 @@ router.post('/:id/comments',
   })
 );
 
+router.get('/:id/triage-info',
+  validateParams(idParamSchema),
+  asyncHandler(async (req: any, res: any) => {
+    const triageInfo = await db.getVulnerabilityTriageInfo(parseInt(req.params.id));
+    res.json(triageInfo || {});
+  })
+);
+
 export default router;

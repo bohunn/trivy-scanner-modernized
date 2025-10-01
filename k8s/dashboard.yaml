@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
       - name: dashboard
-        image: bohunn/trivy-scanner-modernized-dashboard:sha-16d2511
+        image: bohunn/trivy-scanner-modernized-dashboard:sha-90b5a66
         ports:
         - containerPort: 8080
           name: http

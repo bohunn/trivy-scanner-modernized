@@ -182,6 +182,11 @@ class ApiService {
     return response.data;
   }
 
+  async completeTriageSession(sessionId: number): Promise<any> {
+    const response = await this.api.post(`/triage/sessions/${sessionId}/complete`);
+    return response.data;
+  }
+
   async getOverdueResolutions(): Promise<Array<Vulnerability & { marked_resolved_at: string; affected_workloads: number }>> {
     const response = await this.api.get('/triage/overdue');
     return response.data;
