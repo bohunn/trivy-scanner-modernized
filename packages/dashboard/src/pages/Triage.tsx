@@ -157,6 +157,22 @@ export function Triage() {
     }
   });
 
+  // Create triage decision mutation
+  const createTriageDecisionMutation = useMutation({
+    mutationFn: (decisionData: {
+      session_id: number;
+      vulnerability_id: number;
+      decision: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
+      assigned_to?: string;
+      target_date?: string;
+      notes?: string;
+    }) => apiService.createTriageDecision(decisionData),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['triage-session-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['triage-preparations'] });
+    }
+  });
+
   const startNewSession = () => {
     const sessionData = {
       session_date: new Date().toISOString().split('T')[0],
@@ -213,6 +229,26 @@ export function Triage() {
       action,
       metadata: { reason: description }
     });
+  };
+
+  const makeTriageDecision = (
+    vulnerability_id: number,
+    decision: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive',
+    notes?: string
+  ) => {
+    if (!currentSession) return;
+
+    createTriageDecisionMutation.mutate({
+      session_id: currentSession.id,
+      vulnerability_id,
+      decision,
+      notes
+    });
+
+    // Move to next CVE after making a decision
+    if (preparations && currentTriageIndex < preparations.length - 1) {
+      setCurrentTriageIndex(currentTriageIndex + 1);
+    }
   };
 
   // Render session overview
@@ -998,23 +1034,51 @@ export function Triage() {
                 <CardTitle>Make Decision</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Button className="w-full justify-start" variant="outline">
+                <Button
+                  className="w-full justify-start"
+                  variant="outline"
+                  onClick={() => makeTriageDecision(currentVuln.vulnerability_id, 'accept_risk', 'Risk accepted during triage session')}
+                  disabled={createTriageDecisionMutation.isPending}
+                >
                   <CheckCircle2 className="w-4 h-4 mr-2 text-green-600" />
                   Accept Risk
                 </Button>
-                <Button className="w-full justify-start" variant="outline">
+                <Button
+                  className="w-full justify-start"
+                  variant="outline"
+                  onClick={() => makeTriageDecision(currentVuln.vulnerability_id, 'escalate', 'Escalated for security review')}
+                  disabled={createTriageDecisionMutation.isPending}
+                >
                   <Flag className="w-4 h-4 mr-2 text-orange-600" />
                   Escalate
                 </Button>
-                <Button className="w-full justify-start" variant="outline">
+                <Button
+                  className="w-full justify-start"
+                  variant="outline"
+                  onClick={() => makeTriageDecision(currentVuln.vulnerability_id, 'remediate', 'Requires remediation')}
+                  disabled={createTriageDecisionMutation.isPending}
+                >
                   <Target className="w-4 h-4 mr-2 text-blue-600" />
                   Remediate
                 </Button>
-                <Button className="w-full justify-start" variant="outline">
+                <Button
+                  className="w-full justify-start"
+                  variant="outline"
+                  onClick={() => makeTriageDecision(currentVuln.vulnerability_id, 'false_positive', 'Marked as false positive')}
+                  disabled={createTriageDecisionMutation.isPending}
+                >
                   <X className="w-4 h-4 mr-2 text-red-600" />
                   False Positive
                 </Button>
-                <Button className="w-full justify-start" variant="outline">
+                <Button
+                  className="w-full justify-start"
+                  variant="outline"
+                  onClick={() => {
+                    if (preparations && currentTriageIndex < preparations.length - 1) {
+                      setCurrentTriageIndex(currentTriageIndex + 1);
+                    }
+                  }}
+                >
                   <SkipForward className="w-4 h-4 mr-2 text-gray-600" />
                   Skip for Now
                 </Button>
