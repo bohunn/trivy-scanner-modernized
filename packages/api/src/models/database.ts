@@ -110,7 +110,13 @@ export class ApiDatabase {
       SELECT
         v.*,
         COUNT(DISTINCT (w.namespace, w.name, w.kind)) as affected_workloads,
-        STRING_AGG(DISTINCT w.image_name, ', ' ORDER BY w.image_name) as image_names
+        STRING_AGG(DISTINCT w.image_name, ', ' ORDER BY w.image_name) as image_names,
+        CASE
+          WHEN COUNT(DISTINCT vi.status) = 1 THEN MIN(vi.status)
+          WHEN COUNT(DISTINCT vi.status) > 1 THEN 'mixed'
+          ELSE 'open'
+        END as status,
+        JSONB_AGG(DISTINCT vi.status) FILTER (WHERE vi.status IS NOT NULL) as statuses
       FROM vulnerabilities v
       LEFT JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
       LEFT JOIN workloads w ON vi.workload_id = w.id

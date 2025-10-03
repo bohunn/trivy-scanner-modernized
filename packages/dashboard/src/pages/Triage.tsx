@@ -177,8 +177,9 @@ export function Triage() {
   const completeSessionMutation = useMutation({
     mutationFn: (sessionId: number) => apiService.completeTriageSession(sessionId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['triage-sessions'] });
+      queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
       queryClient.invalidateQueries({ queryKey: ['triage-session-metrics'] });
+      setCurrentSession(null);
     }
   });
 
@@ -380,7 +381,7 @@ export function Triage() {
             </div>
 
             <div className="mt-4 space-y-3">
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {currentSession.status === 'PREPARING' && (
                   <Button
                     onClick={transitionToActive}
@@ -868,16 +869,28 @@ export function Triage() {
 
     return (
       <div className="space-y-6">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" onClick={() => setCurrentSession(null)}>
-            ← Back
-          </Button>
-          <h2 className="text-2xl font-bold">Active Triage Session</h2>
-          <Badge className={STATUS_COLORS[currentSession!.status]}>
-            {currentSession!.status}
-          </Badge>
-          <div className="ml-auto text-sm text-gray-600">
-            {currentTriageIndex + 1} of {prioritizedVulns.length} prioritized CVEs
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+          <div className="flex items-center gap-4 flex-1">
+            <Button variant="outline" onClick={() => setCurrentSession(null)}>
+              ← Back
+            </Button>
+            <h2 className="text-2xl font-bold">Active Triage Session</h2>
+            <Badge className={STATUS_COLORS[currentSession!.status]}>
+              {currentSession!.status}
+            </Badge>
+          </div>
+          <div className="flex items-center gap-4 w-full sm:w-auto">
+            <span className="text-sm text-gray-600">
+              {currentTriageIndex + 1} of {prioritizedVulns.length} prioritized CVEs
+            </span>
+            <Button
+              onClick={completeSession}
+              disabled={completeSessionMutation.isPending}
+              className="ml-auto sm:ml-0"
+            >
+              <CheckCircle2 className="w-4 h-4 mr-2" />
+              Complete Session
+            </Button>
           </div>
         </div>
 
