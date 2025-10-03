@@ -109,7 +109,7 @@ export class ApiDatabase {
     const dataQuery = `
       SELECT
         v.*,
-        COUNT(DISTINCT vi.workload_id) as affected_workloads,
+        COUNT(DISTINCT (w.namespace, w.name, w.kind)) as affected_workloads,
         STRING_AGG(DISTINCT w.image_name, ', ' ORDER BY w.image_name) as image_names
       FROM vulnerabilities v
       LEFT JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
