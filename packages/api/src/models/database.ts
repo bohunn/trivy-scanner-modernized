@@ -144,10 +144,13 @@ export class ApiDatabase {
     }
 
     const workloadsResult = await this.query(`
-      SELECT w.*, vi.status as instance_status
+      SELECT DISTINCT ON (w.namespace, w.name, w.kind)
+        w.*,
+        vi.status as instance_status
       FROM workloads w
       JOIN vulnerability_instances vi ON w.id = vi.workload_id
       WHERE vi.vulnerability_id = $1
+      ORDER BY w.namespace, w.name, w.kind, w.created_at DESC
     `, [id]);
 
     return {

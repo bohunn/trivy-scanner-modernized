@@ -379,31 +379,43 @@ export function Triage() {
               </div>
             </div>
 
-            <div className="flex gap-2 mt-4">
-              {currentSession.status === 'PREPARING' && (
+            <div className="mt-4 space-y-3">
+              <div className="flex gap-2">
+                {currentSession.status === 'PREPARING' && (
+                  <Button
+                    onClick={transitionToActive}
+                    disabled={updateSessionStatusMutation.isPending}
+                  >
+                    <Play className="w-4 h-4 mr-2" />
+                    Start Team Session
+                  </Button>
+                )}
+                {currentSession.status === 'ACTIVE' && (
+                  <Button
+                    onClick={completeSession}
+                    disabled={completeSessionMutation.isPending}
+                  >
+                    <CheckCircle2 className="w-4 h-4 mr-2" />
+                    Complete Session
+                  </Button>
+                )}
                 <Button
-                  onClick={transitionToActive}
-                  disabled={updateSessionStatusMutation.isPending}
+                  variant="outline"
+                  onClick={() => setCurrentSession(null)}
                 >
-                  <Play className="w-4 h-4 mr-2" />
-                  Start Team Session
+                  Back to Overview
                 </Button>
+              </div>
+              {currentSession.status === 'PREPARING' && (
+                <p className="text-sm text-gray-600 italic">
+                  Review and prepare vulnerabilities, then click "Start Team Session" to begin the triage meeting.
+                </p>
               )}
               {currentSession.status === 'ACTIVE' && (
-                <Button
-                  onClick={completeSession}
-                  disabled={completeSessionMutation.isPending}
-                >
-                  <CheckCircle2 className="w-4 h-4 mr-2" />
-                  Complete Session
-                </Button>
+                <p className="text-sm text-gray-600 italic">
+                  Make triage decisions, then click "Complete Session" when finished.
+                </p>
               )}
-              <Button
-                variant="outline"
-                onClick={() => setCurrentSession(null)}
-              >
-                Back to Overview
-              </Button>
             </div>
           </CardContent>
         </Card>
@@ -566,23 +578,6 @@ export function Triage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => {
-                            const filteredVulns = triageReport?.new_cves
-                              .filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity)) || [];
-                            filteredVulns.forEach((vuln: Vulnerability) => {
-                              if (selectedVulns.has(vuln.id)) {
-                                addPreparationEntry(vuln, 'medium', 'accept_risk', 'Bulk marked for acceptance');
-                              }
-                            });
-                            setSelectedVulns(new Set());
-                          }}
-                        >
-                          <Target className="w-4 h-4 mr-1" />
-                          Mark for Bulk
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
                           onClick={() => setSelectedVulns(new Set())}
                         >
                           Clear Selection
@@ -662,14 +657,6 @@ export function Triage() {
                           >
                             <Flag className="w-4 h-4 mr-1" />
                             Flag High Priority
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => addPreparationEntry(vuln, 'medium', 'accept_risk', 'Can be bulk processed')}
-                          >
-                            <Target className="w-4 h-4 mr-1" />
-                            Mark for Bulk
                           </Button>
                           <Button
                             size="sm"
