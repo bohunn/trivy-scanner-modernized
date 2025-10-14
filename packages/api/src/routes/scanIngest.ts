@@ -64,6 +64,9 @@ router.post('/ingest',
   asyncHandler(async (req: any, res: any) => {
     const { scan, workloads } = req.body;
 
+    // Start transaction for scan ingestion
+    await db.query('BEGIN');
+
     try {
       // First, create the scan record
       const scanId = await db.query(
@@ -168,6 +171,9 @@ router.post('/ingest',
         }
       }
 
+      // Commit transaction
+      await db.query('COMMIT');
+
       res.status(201).json({
         message: 'Scan data ingested successfully',
         scanId: actualScanId,
@@ -177,6 +183,8 @@ router.post('/ingest',
       });
 
     } catch (error) {
+      // Rollback transaction on error
+      await db.query('ROLLBACK');
       throw error;
     }
   })
