@@ -112,9 +112,8 @@ router.post('/ingest',
           const vulnResult = await db.query(
             `INSERT INTO vulnerabilities (cve_id, package_name, package_version, severity, title, description, primary_url, published_date, fixed_version, scanner_type, first_detected, last_seen)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-             ON CONFLICT (cve_id, package_name, scanner_type) DO UPDATE SET
+             ON CONFLICT (cve_id, package_name, package_version, scanner_type) DO UPDATE SET
                last_seen = EXCLUDED.last_seen,
-               package_version = COALESCE(EXCLUDED.package_version, vulnerabilities.package_version),
                title = COALESCE(EXCLUDED.title, vulnerabilities.title),
                description = COALESCE(EXCLUDED.description, vulnerabilities.description),
                primary_url = COALESCE(EXCLUDED.primary_url, vulnerabilities.primary_url),
@@ -143,7 +142,7 @@ router.post('/ingest',
           await db.query(
             `INSERT INTO vulnerability_instances (vulnerability_id, workload_id, scan_id, status, created_at)
              VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (vulnerability_id, workload_id, scan_id) DO NOTHING`,
+             ON CONFLICT (vulnerability_id, workload_id) DO NOTHING`,
             [
               vulnerabilityId,
               workloadId,
