@@ -848,90 +848,188 @@ export class ApiDatabase {
   }
 
   async executeBulkPlan(planId: number, executedBy: string): Promise<number> {
-    // First get the plan
-    const planResult = await this.query(`
-      SELECT * FROM triage_bulk_plans WHERE id = $1
-    `, [planId]);
+    // Start transaction for bulk operation
+    await this.query('BEGIN');
 
-    if (planResult.rows.length === 0) {
-      throw new Error('Bulk plan not found');
-    }
+    try {
+      // First get the plan
+      const planResult = await this.query(`
+        SELECT * FROM triage_bulk_plans WHERE id = $1
+      `, [planId]);
 
-    const plan = planResult.rows[0];
-    const filters = typeof plan.filters === 'string' ? JSON.parse(plan.filters) : plan.filters;
+      if (planResult.rows.length === 0) {
+        throw new Error('Bulk plan not found');
+      }
 
-    // Build query to find matching vulnerabilities
-    let whereConditions = ['1 = 1'];
-    const queryParams = [];
-    let paramIndex = 1;
+      const plan = planResult.rows[0];
+      const filters = typeof plan.filters === 'string' ? JSON.parse(plan.filters) : plan.filters;
+      const metadata = typeof plan.metadata === 'string' ? JSON.parse(plan.metadata) : plan.metadata || {};
 
-    if (filters.severity && filters.severity.length > 0) {
-      whereConditions.push(`v.severity = ANY($${paramIndex})`);
-      queryParams.push(filters.severity);
-      paramIndex++;
-    }
+      // Build query to find matching vulnerabilities
+      let whereConditions = ['1 = 1'];
+      const queryParams = [];
+      let paramIndex = 1;
 
-    if (filters.namespace && filters.namespace.length > 0) {
-      whereConditions.push(`w.namespace = ANY($${paramIndex})`);
-      queryParams.push(filters.namespace);
-      paramIndex++;
-    }
+      if (filters.severity && filters.severity.length > 0) {
+        whereConditions.push(`v.severity = ANY($${paramIndex})`);
+        queryParams.push(filters.severity);
+        paramIndex++;
+      }
 
-    // Find matching vulnerabilities
-    const vulnResult = await this.query(`
-      SELECT DISTINCT v.id
-      FROM vulnerabilities v
-      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
-      JOIN workloads w ON vi.workload_id = w.id
-      WHERE ${whereConditions.join(' AND ')}
-      AND vi.status = 'open'
-    `, queryParams);
+      if (filters.namespace && filters.namespace.length > 0) {
+        whereConditions.push(`w.namespace = ANY($${paramIndex})`);
+        queryParams.push(filters.namespace);
+        paramIndex++;
+      }
 
-    const vulnerabilityIds = vulnResult.rows.map((row: any) => row.id);
+      // Find matching vulnerabilities
+      const vulnResult = await this.query(`
+        SELECT DISTINCT v.id
+        FROM vulnerabilities v
+        JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+        JOIN workloads w ON vi.workload_id = w.id
+        WHERE ${whereConditions.join(' AND ')}
+        AND vi.status = 'open'
+      `, queryParams);
 
-    if (vulnerabilityIds.length === 0) {
-      return 0;
-    }
+      const vulnerabilityIds = vulnResult.rows.map((row: any) => row.id);
 
-    // Create bulk operation record
-    const operationResult = await this.query(`
-      INSERT INTO triage_bulk_operations (
-        session_id, bulk_plan_id, vulnerability_ids, operation_type, executed_by
-      )
-      VALUES ($1, $2, $3, $4, $5)
-      RETURNING id
-    `, [
-      plan.session_id,
-      planId,
-      vulnerabilityIds,
-      plan.action,
-      executedBy
-    ]);
+      if (vulnerabilityIds.length === 0) {
+        await this.query('COMMIT');
+        return 0;
+      }
 
-    // Create individual triage decisions for each vulnerability
-    for (const vulnId of vulnerabilityIds) {
-      await this.query(`
-        INSERT INTO triage_decisions (session_id, vulnerability_id, decision, notes)
-        VALUES ($1, $2, $3, $4)
-        ON CONFLICT (session_id, vulnerability_id) DO UPDATE SET
-          decision = EXCLUDED.decision,
-          notes = EXCLUDED.notes
+      // Create bulk operation record
+      const operationResult = await this.query(`
+        INSERT INTO triage_bulk_operations (
+          session_id, bulk_plan_id, vulnerability_ids, operation_type, executed_by
+        )
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING id
       `, [
         plan.session_id,
-        vulnId,
+        planId,
+        vulnerabilityIds,
         plan.action,
-        `Bulk operation: ${plan.name}`
+        executedBy
       ]);
+
+      // Create individual triage decisions for each vulnerability
+      for (const vulnId of vulnerabilityIds) {
+        await this.query(`
+          INSERT INTO triage_decisions (session_id, vulnerability_id, decision, notes)
+          VALUES ($1, $2, $3, $4)
+          ON CONFLICT (session_id, vulnerability_id) DO UPDATE SET
+            decision = EXCLUDED.decision,
+            notes = EXCLUDED.notes
+        `, [
+          plan.session_id,
+          vulnId,
+          plan.action,
+          `Bulk operation: ${plan.name}`
+        ]);
+      }
+
+      // Apply follow-up actions based on decision type (same as individual decisions)
+      const bulkNotes = metadata.reason || `Bulk operation: ${plan.name}`;
+      const assignedTo = metadata.assigned_to || executedBy || 'Triage Team';
+
+      switch (plan.action) {
+        case 'accept_risk':
+          // Update all instances of these vulnerabilities to accepted_risk
+          await this.query(`
+            UPDATE vulnerability_instances
+            SET status = 'accepted_risk'
+            WHERE vulnerability_id = ANY($1)
+          `, [vulnerabilityIds]);
+
+          // Add comments for each vulnerability
+          for (const vulnId of vulnerabilityIds) {
+            await this.query(`
+              INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+              VALUES ($1, $2, $3, 'triage')
+            `, [
+              vulnId,
+              assignedTo,
+              bulkNotes || 'Risk accepted during bulk triage operation'
+            ]);
+          }
+          break;
+
+        case 'escalate':
+          // Create escalation records for each vulnerability
+          for (const vulnId of vulnerabilityIds) {
+            await this.query(`
+              INSERT INTO escalations (vulnerability_id, escalation_level, escalated_by, reason, status)
+              VALUES ($1, 1, $2, $3, 'pending')
+            `, [
+              vulnId,
+              assignedTo,
+              bulkNotes || 'Escalated during bulk triage operation'
+            ]);
+
+            // Add comment about escalation
+            await this.query(`
+              INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+              VALUES ($1, $2, $3, 'escalation')
+            `, [
+              vulnId,
+              assignedTo,
+              bulkNotes || 'Escalated for security review'
+            ]);
+          }
+          break;
+
+        case 'remediate':
+          // Keep vulnerability instances as 'open' for remediation tracking
+          // Add comments with remediation plan for each vulnerability
+          for (const vulnId of vulnerabilityIds) {
+            await this.query(`
+              INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+              VALUES ($1, $2, $3, 'triage')
+            `, [
+              vulnId,
+              assignedTo,
+              `Remediation assigned via bulk operation${metadata.assigned_to ? ' to ' + metadata.assigned_to : ''}${metadata.target_date ? ' with target date ' + metadata.target_date : ''}. ${bulkNotes}`
+            ]);
+          }
+          break;
+
+        case 'false_positive':
+          // Update all instances to false_positive
+          await this.query(`
+            UPDATE vulnerability_instances
+            SET status = 'false_positive'
+            WHERE vulnerability_id = ANY($1)
+          `, [vulnerabilityIds]);
+
+          // Add comments with false positive justification
+          for (const vulnId of vulnerabilityIds) {
+            await this.query(`
+              INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+              VALUES ($1, $2, $3, 'triage')
+            `, [
+              vulnId,
+              assignedTo,
+              bulkNotes || 'Marked as false positive during bulk triage operation'
+            ]);
+          }
+          break;
+      }
+
+      // Update plan status
+      await this.query(`
+        UPDATE triage_bulk_plans
+        SET status = 'executed', actual_count = $1, executed_at = NOW(), executed_by = $2
+        WHERE id = $3
+      `, [vulnerabilityIds.length, executedBy, planId]);
+
+      await this.query('COMMIT');
+      return vulnerabilityIds.length;
+    } catch (error) {
+      await this.query('ROLLBACK');
+      throw error;
     }
-
-    // Update plan status
-    await this.query(`
-      UPDATE triage_bulk_plans
-      SET status = 'executed', actual_count = $1, executed_at = NOW(), executed_by = $2
-      WHERE id = $3
-    `, [vulnerabilityIds.length, executedBy, planId]);
-
-    return vulnerabilityIds.length;
   }
 
   async getTriageSessionMetrics(sessionId: number): Promise<any> {
