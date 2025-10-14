@@ -34,4 +34,11 @@ router.get('/sla',
   })
 );
 
+router.get('/namespaces',
+  asyncHandler(async (req: any, res: any) => {
+    const namespaces = await db.getNamespaces();
+    res.json(namespaces);
+  })
+);
+
 export default router;

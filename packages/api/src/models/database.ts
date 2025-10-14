@@ -1575,6 +1575,17 @@ export class ApiDatabase {
     };
   }
 
+  async getNamespaces(): Promise<string[]> {
+    const result = await this.query(`
+      SELECT DISTINCT namespace
+      FROM workloads
+      WHERE namespace IS NOT NULL
+      ORDER BY namespace ASC
+    `);
+
+    return result.rows.map((row: any) => row.namespace);
+  }
+
   convertToCSV(data: any[]): string {
     if (data.length === 0) return '';
 

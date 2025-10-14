@@ -109,6 +109,11 @@ class ApiService {
     return response.data;
   }
 
+  async getNamespaces(): Promise<string[]> {
+    const response = await this.api.get('/dashboard/namespaces');
+    return response.data;
+  }
+
   // Scans
   async getScans(limit: number = 20): Promise<Scan[]> {
     const response = await this.api.get('/scans', { params: { limit } });

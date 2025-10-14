@@ -7,12 +7,6 @@ import { Button } from '../components/ui/Button';
 import apiService from '../services/api';
 import { formatRelativeTime } from '../utils';
 
-const ESCALATION_LEVELS = {
-  1: { label: 'Manager', color: 'bg-orange-500' },
-  2: { label: 'Senior Management', color: 'bg-red-500' },
-  3: { label: 'C-Level', color: 'bg-purple-600' }
-};
-
 const SEVERITY_COLORS = {
   CRITICAL: 'text-red-600 bg-red-50 border-red-200',
   HIGH: 'text-orange-600 bg-orange-50 border-orange-200',
@@ -23,7 +17,6 @@ const SEVERITY_COLORS = {
 
 export function Escalations() {
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
-  const [selectedLevel, setSelectedLevel] = useState<string>('all');
 
   const { data: escalations, isLoading, error, refetch } = useQuery({
     queryKey: ['escalations'],
@@ -42,9 +35,6 @@ export function Escalations() {
 
   const filteredEscalations = escalations?.filter(escalation => {
     if (selectedStatus !== 'all' && escalation.status !== selectedStatus) {
-      return false;
-    }
-    if (selectedLevel !== 'all' && escalation.escalation_level.toString() !== selectedLevel) {
       return false;
     }
     return true;
@@ -134,20 +124,6 @@ export function Escalations() {
                 <option value="resolved">Resolved</option>
               </select>
             </div>
-
-            <div className="flex items-center space-x-2">
-              <label className="text-sm font-medium text-gray-700">Level:</label>
-              <select
-                value={selectedLevel}
-                onChange={(e) => setSelectedLevel(e.target.value)}
-                className="px-3 py-1 border border-gray-300 rounded-md text-sm"
-              >
-                <option value="all">All Levels</option>
-                <option value="1">Level 1 (Manager)</option>
-                <option value="2">Level 2 (Senior Management)</option>
-                <option value="3">Level 3 (C-Level)</option>
-              </select>
-            </div>
           </div>
         </CardContent>
       </Card>
@@ -193,10 +169,6 @@ export function Escalations() {
                       >
                         {escalation.vulnerability?.severity}
                       </Badge>
-
-                      <div className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium text-white ${ESCALATION_LEVELS[escalation.escalation_level as keyof typeof ESCALATION_LEVELS]?.color}`}>
-                        Level {escalation.escalation_level} - {ESCALATION_LEVELS[escalation.escalation_level as keyof typeof ESCALATION_LEVELS]?.label}
-                      </div>
 
                       <Badge
                         variant={
