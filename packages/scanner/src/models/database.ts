@@ -106,8 +106,16 @@ export class Database {
   // Workload operations
   async createWorkload(workload: Omit<Workload, 'id'>): Promise<number> {
     const result = await this.query(
-      `INSERT INTO workloads (scan_id, namespace, name, kind, image_name, image_tag, image_created, base_image_created, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO workloads (scan_id, namespace, name, kind, image_name, image_tag, image_created, base_image_created, created_at, last_scan_id, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $1, NOW())
+       ON CONFLICT (namespace, name, kind)
+       DO UPDATE SET
+         image_name = COALESCE(EXCLUDED.image_name, workloads.image_name),
+         image_tag = COALESCE(EXCLUDED.image_tag, workloads.image_tag),
+         image_created = COALESCE(EXCLUDED.image_created, workloads.image_created),
+         base_image_created = COALESCE(EXCLUDED.base_image_created, workloads.base_image_created),
+         last_scan_id = EXCLUDED.scan_id,
+         updated_at = NOW()
        RETURNING id`,
       [
         workload.scan_id,
