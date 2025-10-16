@@ -211,16 +211,16 @@ export function Triage() {
     }
   };
 
-  const addPreparationEntry = (vulnerability: Vulnerability, priority: string, decision?: string, notes?: string) => {
+  const addPreparationEntry = (vulnerability: Vulnerability, priority?: string, notes?: string) => {
     if (!currentSession) return;
 
     createPreparationMutation.mutate({
       session_id: currentSession.id,
       vulnerability_id: vulnerability.id,
-      prep_status: decision ? 'reviewed' : 'flagged',
+      prep_status: notes ? 'pending' : 'pending',
       prep_notes: notes,
-      preliminary_decision: decision,
-      priority_flag: priority,
+      preliminary_decision: undefined, // Removed - decisions happen in ACTIVE phase
+      priority_flag: priority || 'medium', // Optional, defaults to medium
       prep_by: prepLead || 'unknown'
     });
   };
@@ -561,13 +561,29 @@ export function Triage() {
                       <div className="flex gap-2">
                         <Button
                           size="sm"
+                          onClick={() => {
+                            const filteredVulns = triageReport?.new_cves
+                              .filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity)) || [];
+                            filteredVulns.forEach((vuln: Vulnerability) => {
+                              if (selectedVulns.has(vuln.id)) {
+                                addPreparationEntry(vuln);
+                              }
+                            });
+                            setSelectedVulns(new Set());
+                          }}
+                        >
+                          <Plus className="w-4 h-4 mr-1" />
+                          Add to Session
+                        </Button>
+                        <Button
+                          size="sm"
                           variant="outline"
                           onClick={() => {
                             const filteredVulns = triageReport?.new_cves
                               .filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity)) || [];
                             filteredVulns.forEach((vuln: Vulnerability) => {
                               if (selectedVulns.has(vuln.id)) {
-                                addPreparationEntry(vuln, 'high', 'escalate', 'Bulk flagged as high priority');
+                                addPreparationEntry(vuln, 'high', 'Bulk flagged as high priority');
                               }
                             });
                             setSelectedVulns(new Set());
@@ -593,59 +609,85 @@ export function Triage() {
                 <p>Loading vulnerabilities...</p>
               ) : triageReport ? (
                 <div className="space-y-4">
-                  {triageReport.new_cves
-                    .filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity))
-                    .map((vuln: Vulnerability) => (
-                    <div key={vuln.id} className="border rounded-lg p-4 space-y-3">
+                  {(() => {
+                    // Group vulnerabilities by CVE ID
+                    const groupedByCVE = triageReport.new_cves
+                      .filter((vuln: Vulnerability) => selectedSeverities.includes(vuln.severity))
+                      .reduce((acc: Record<string, Vulnerability[]>, vuln: Vulnerability) => {
+                        const cveId = vuln.cve_id;
+                        if (!acc[cveId]) {
+                          acc[cveId] = [];
+                        }
+                        acc[cveId].push(vuln);
+                        return acc;
+                      }, {});
+
+                    return Object.entries(groupedByCVE).map(([cveId, vulns]) => {
+                      // Use the first vulnerability as the representative
+                      const representative = vulns[0];
+                      const allWorkloads = vulns.flatMap(v => v.workloads || []);
+                      const uniqueVersions = [...new Set(vulns.map(v => v.package_version).filter(Boolean))];
+
+                      return (
+                    <div key={cveId} className="border rounded-lg p-4 space-y-3">
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 flex-wrap">
                           <input
                             type="checkbox"
-                            checked={selectedVulns.has(vuln.id)}
+                            checked={vulns.some(v => selectedVulns.has(v.id))}
                             onChange={(e) => {
                               const newSelected = new Set(selectedVulns);
-                              if (e.target.checked) {
-                                newSelected.add(vuln.id);
-                              } else {
-                                newSelected.delete(vuln.id);
-                              }
+                              vulns.forEach(v => {
+                                if (e.target.checked) {
+                                  newSelected.add(v.id);
+                                } else {
+                                  newSelected.delete(v.id);
+                                }
+                              });
                               setSelectedVulns(newSelected);
                             }}
                             className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
                           />
-                          <Badge className={SEVERITY_COLORS[vuln.severity]}>
-                            {vuln.severity}
+                          <Badge className={SEVERITY_COLORS[representative.severity]}>
+                            {representative.severity}
                           </Badge>
-                          <span className="font-medium">{vuln.cve_id}</span>
-                          <span className="text-gray-600">{vuln.package_name}</span>
-                          {vuln.package_version && (
-                            <span className="text-sm text-gray-500">v{vuln.package_version}</span>
+                          <span className="font-medium">{cveId}</span>
+                          <span className="text-gray-600">{representative.package_name}</span>
+                          {vulns.length > 1 && (
+                            <Badge variant="default" className="bg-purple-100 text-purple-800 border-purple-300">
+                              {vulns.length} contexts
+                            </Badge>
+                          )}
+                          {uniqueVersions.length > 0 && (
+                            <span className="text-sm text-gray-500">
+                              v{uniqueVersions.join(', v')}
+                            </span>
                           )}
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 flex-wrap">
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => window.open(`/vulnerabilities/${vuln.id}`, '_blank')}
+                            onClick={() => window.open(`/vulnerabilities/${representative.id}`, '_blank')}
                           >
                             <ExternalLink className="w-4 h-4 mr-1" />
                             Details
                           </Button>
-                          {vuln.primary_url && (
+                          {representative.primary_url && (
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => window.open(vuln.primary_url, '_blank')}
+                              onClick={() => window.open(representative.primary_url, '_blank')}
                             >
                               <ExternalLink className="w-4 h-4 mr-1" />
                               Advisory
                             </Button>
                           )}
-                          {vuln.cve_id && (
+                          {cveId && (
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => window.open(`https://cve.mitre.org/cgi-bin/cvename.cgi?name=${vuln.cve_id}`, '_blank')}
+                              onClick={() => window.open(`https://cve.mitre.org/cgi-bin/cvename.cgi?name=${cveId}`, '_blank')}
                             >
                               <ExternalLink className="w-4 h-4 mr-1" />
                               CVE Database
@@ -653,8 +695,21 @@ export function Triage() {
                           )}
                           <Button
                             size="sm"
+                            onClick={() => {
+                              // Add all contexts of this CVE to the session
+                              vulns.forEach(v => addPreparationEntry(v));
+                            }}
+                          >
+                            <Plus className="w-4 h-4 mr-1" />
+                            Add to Session {vulns.length > 1 ? `(${vulns.length})` : ''}
+                          </Button>
+                          <Button
+                            size="sm"
                             variant="outline"
-                            onClick={() => addPreparationEntry(vuln, 'high', 'escalate', 'Needs immediate attention')}
+                            onClick={() => {
+                              // Flag all contexts as high priority
+                              vulns.forEach(v => addPreparationEntry(v, 'high', 'Flagged as high priority'));
+                            }}
                           >
                             <Flag className="w-4 h-4 mr-1" />
                             Flag High Priority
@@ -662,29 +717,47 @@ export function Triage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setShowCommentModal({ vulnId: vuln.id, vulnCve: vuln.cve_id })}
+                            onClick={() => setShowCommentModal({ vulnId: representative.id, vulnCve: cveId })}
                           >
                             <MessageSquare className="w-4 h-4 mr-1" />
-                            Add Comment
+                            Add with Notes
                           </Button>
                         </div>
                       </div>
 
                       {/* CVE Details */}
                       <div className="space-y-2">
-                        <p className="text-sm text-gray-600">{vuln.title}</p>
-                        {vuln.description && (
-                          <p className="text-xs text-gray-500 leading-relaxed">{vuln.description}</p>
+                        <p className="text-sm text-gray-600">{representative.title}</p>
+                        {representative.description && (
+                          <p className="text-xs text-gray-500 leading-relaxed">{representative.description}</p>
                         )}
                       </div>
 
-                      {/* Affected Images/Workloads */}
-                      {vuln.workloads && vuln.workloads.length > 0 && (
+                      {/* Multiple Contexts Info */}
+                      {vulns.length > 1 && (
+                        <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
+                          <p className="text-sm font-medium text-purple-800 mb-1">
+                            This CVE appears in {vulns.length} different contexts:
+                          </p>
+                          <div className="flex flex-wrap gap-2 text-xs">
+                            {uniqueVersions.map((version, idx) => (
+                              <span key={idx} className="bg-white px-2 py-1 rounded border border-purple-200">
+                                v{version}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Affected Images/Workloads - Show all workloads from all contexts */}
+                      {allWorkloads && allWorkloads.length > 0 && (
                         <div className="border-t pt-3 mt-3">
-                          <p className="text-sm font-medium text-gray-700 mb-2">Affected Images & Namespaces:</p>
+                          <p className="text-sm font-medium text-gray-700 mb-2">
+                            Affected Images & Namespaces ({allWorkloads.length} total):
+                          </p>
                           <div className="space-y-2">
-                            {vuln.workloads.slice(0, 3).map((workload) => (
-                              <div key={workload.id} className="bg-gray-50 rounded-lg p-2 space-y-1">
+                            {allWorkloads.slice(0, 5).map((workload, idx) => (
+                              <div key={`${workload.id}-${idx}`} className="bg-gray-50 rounded-lg p-2 space-y-1">
                                 <div className="flex items-center gap-2 text-xs">
                                   <Badge variant="default" className="text-xs bg-blue-100 text-blue-800">
                                     {workload.namespace}
@@ -702,9 +775,9 @@ export function Triage() {
                                 )}
                               </div>
                             ))}
-                            {vuln.workloads.length > 3 && (
+                            {allWorkloads.length > 5 && (
                               <p className="text-xs text-gray-500">
-                                +{vuln.workloads.length - 3} more workloads
+                                +{allWorkloads.length - 5} more workloads
                               </p>
                             )}
                           </div>
@@ -714,14 +787,16 @@ export function Triage() {
                       {/* Metadata */}
                       <div className="flex items-center justify-between text-xs text-gray-500 border-t pt-2">
                         <span>
-                          Affects {vuln.affected_workloads} workload(s) • First detected {formatRelativeTime(vuln.first_detected)}
+                          Affects {allWorkloads.length} workload(s) in {vulns.length} context(s) • First detected {formatRelativeTime(representative.first_detected)}
                         </span>
-                        {vuln.fixed_version && (
-                          <span className="text-green-600">Fixed in: {vuln.fixed_version}</span>
+                        {representative.fixed_version && (
+                          <span className="text-green-600">Fixed in: {representative.fixed_version}</span>
                         )}
                       </div>
                     </div>
-                  ))}
+                      );
+                    });
+                  })()}
                 </div>
               ) : (
                 <p className="text-gray-500">No vulnerabilities found for the selected criteria.</p>
@@ -847,22 +922,12 @@ export function Triage() {
       );
     }
 
-    // Get prioritized vulnerabilities from preparations (high priority first)
+    // Get all prepared vulnerabilities sorted by priority
     const prioritizedVulns = preparations
-      .filter(prep => prep.priority_flag === 'high' || prep.prep_notes)
       .sort((a, b) => {
         const priorityOrder = { 'critical': 0, 'high': 1, 'medium': 2, 'low': 3 };
         return priorityOrder[a.priority_flag as keyof typeof priorityOrder] - priorityOrder[b.priority_flag as keyof typeof priorityOrder];
       });
-
-    if (prioritizedVulns.length === 0) {
-      return (
-        <div className="text-center py-12">
-          <p className="text-gray-500 text-lg">No prioritized vulnerabilities found.</p>
-          <p className="text-gray-400 text-sm mt-2">Flag vulnerabilities during preparation to see them here.</p>
-        </div>
-      );
-    }
 
     const currentVuln = prioritizedVulns[currentTriageIndex];
     if (!currentVuln) return null;
@@ -1019,14 +1084,6 @@ export function Triage() {
                     <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                       <p className="text-sm text-blue-800">{currentVuln.prep_notes}</p>
                     </div>
-                  </div>
-                )}
-
-                {/* Preliminary Decision */}
-                {currentVuln.preliminary_decision && (
-                  <div>
-                    <h4 className="font-medium mb-2">Preliminary Decision</h4>
-                    <Badge variant="default">{currentVuln.preliminary_decision.replace('_', ' ').toUpperCase()}</Badge>
                   </div>
                 )}
               </CardContent>
@@ -1259,8 +1316,7 @@ export function Triage() {
                     if (commentText.trim() && currentSession) {
                       addPreparationEntry(
                         { id: showCommentModal.vulnId } as Vulnerability,
-                        'medium',
-                        'pending',
+                        undefined,
                         commentText.trim()
                       );
                       setShowCommentModal(null);
@@ -1270,7 +1326,7 @@ export function Triage() {
                   disabled={!commentText.trim()}
                 >
                   <MessageSquare className="w-4 h-4 mr-2" />
-                  Add Comment
+                  Add with Notes
                 </Button>
               </div>
             </div>
