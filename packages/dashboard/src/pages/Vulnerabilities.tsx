@@ -41,40 +41,20 @@ export function Vulnerabilities() {
     <div className="space-y-6">
       {/* Summary Stats */}
       {data && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Card>
-            <CardContent className="p-4">
-              <div className="text-center">
-                <p className="text-2xl font-bold text-gray-900">{data?.pagination.total || 0}</p>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
                 <p className="text-sm text-gray-600">Total Vulnerabilities</p>
+                <p className="text-2xl font-bold text-gray-900">{data?.pagination.total || 0}</p>
               </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="text-center">
-                <p className="text-2xl font-bold text-gray-900">{data?.pagination.page || 1}</p>
-                <p className="text-sm text-gray-600">Current Page</p>
+              <div className="text-right text-sm text-gray-600">
+                Showing {data?.data?.length || 0} of {data?.pagination.total || 0}
+                {data?.pagination.total_pages > 1 && ` • Page ${data?.pagination.page} of ${data?.pagination.total_pages}`}
               </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="text-center">
-                <p className="text-2xl font-bold text-gray-900">{data?.pagination.total_pages || 1}</p>
-                <p className="text-sm text-gray-600">Total Pages</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="text-center">
-                <p className="text-2xl font-bold text-gray-900">{data?.data?.length || 0}</p>
-                <p className="text-sm text-gray-600">Showing</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* Filters */}

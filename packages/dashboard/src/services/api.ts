@@ -25,6 +25,9 @@ class ApiService {
       timeout: 30000,
       headers: {
         'Content-Type': 'application/json'
+      },
+      paramsSerializer: {
+        indexes: null // This ensures arrays are serialized as severity=CRITICAL&severity=HIGH
       }
     });
 

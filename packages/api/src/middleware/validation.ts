@@ -41,8 +41,20 @@ export const validateParams = (schema: Joi.ObjectSchema) => {
 };
 
 export const vulnerabilityListSchema = Joi.object({
-  severity: Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')),
-  status: Joi.array().items(Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')),
+  severity: Joi.alternatives().try(
+    Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')),
+    Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')
+  ).custom((value) => {
+    // Normalize single values to arrays
+    return Array.isArray(value) ? value : [value];
+  }),
+  status: Joi.alternatives().try(
+    Joi.array().items(Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')),
+    Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')
+  ).custom((value) => {
+    // Normalize single values to arrays
+    return Array.isArray(value) ? value : [value];
+  }),
   namespace: Joi.string(),
   scanner_type: Joi.string(),
   search: Joi.string(),

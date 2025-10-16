@@ -67,7 +67,7 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Key Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
         <Card>
           <CardContent className="p-6">
             <div className="flex items-center">
@@ -98,6 +98,19 @@ export function Dashboard() {
           <CardContent className="p-6">
             <div className="flex items-center">
               <div className="flex-1">
+                <p className="text-sm font-medium text-gray-600">Open Issues</p>
+                <p className="text-2xl font-bold text-orange-600">{metrics?.by_status.open || 0}</p>
+                <p className="text-xs text-gray-500">Unresolved</p>
+              </div>
+              <AlertTriangle className="h-8 w-8 text-orange-500" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-6">
+            <div className="flex items-center">
+              <div className="flex-1">
                 <p className="text-sm font-medium text-gray-600">Recent Scans</p>
                 <p className="text-2xl font-bold text-gray-900">{metrics?.recent_scans || 0}</p>
                 <p className="text-xs text-gray-500">Last 7 days</p>
@@ -115,6 +128,88 @@ export function Dashboard() {
                 <p className="text-2xl font-bold text-orange-600">{metrics?.active_escalations || 0}</p>
               </div>
               <Clock className="h-8 w-8 text-orange-500" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Status & Resolution Metrics */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Status Breakdown</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                  <span className="text-sm font-medium text-gray-700">Open</span>
+                </div>
+                <span className="text-lg font-bold text-gray-900">{metrics?.by_status.open || 0}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                  <span className="text-sm font-medium text-gray-700">Resolved</span>
+                </div>
+                <span className="text-lg font-bold text-gray-900">{metrics?.by_status.resolved || 0}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
+                  <span className="text-sm font-medium text-gray-700">Accepted Risk</span>
+                </div>
+                <span className="text-lg font-bold text-gray-900">{metrics?.by_status.accepted_risk || 0}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className="w-3 h-3 bg-gray-500 rounded-full"></div>
+                  <span className="text-sm font-medium text-gray-700">False Positives</span>
+                </div>
+                <span className="text-lg font-bold text-gray-900">{metrics?.by_status.false_positive || 0}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Resolution Performance</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-sm font-medium text-gray-700">Average Resolution Time</span>
+                  <span className="text-2xl font-bold text-blue-600">
+                    {metrics?.avg_resolution_time_days?.toFixed(1) || '0.0'} days
+                  </span>
+                </div>
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div
+                    className="bg-blue-600 h-2 rounded-full"
+                    style={{ width: `${Math.min((30 - (metrics?.avg_resolution_time_days || 0)) / 30 * 100, 100)}%` }}
+                  ></div>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">Target: 30 days</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t">
+                <div>
+                  <p className="text-sm text-gray-600">Resolution Rate</p>
+                  <p className="text-xl font-bold text-green-600">
+                    {metrics && metrics.by_status.resolved > 0
+                      ? ((metrics.by_status.resolved / (metrics.by_status.open + metrics.by_status.resolved + metrics.by_status.accepted_risk + metrics.by_status.false_positive)) * 100).toFixed(0)
+                      : 0}%
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-600">Active Issues</p>
+                  <p className="text-xl font-bold text-orange-600">
+                    {(metrics?.by_status.open || 0) + (metrics?.active_escalations || 0)}
+                  </p>
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>
