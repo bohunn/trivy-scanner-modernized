@@ -118,6 +118,9 @@ router.post('/ingest',
 
         const workloadId = workloadResult.rows[0].id;
 
+        // Track vulnerability IDs found in this scan for auto-resolution
+        const currentVulnerabilityIds: number[] = [];
+
         // Process vulnerabilities for this workload
         for (const vuln of workload.vulnerabilities) {
           // Upsert vulnerability
@@ -150,6 +153,12 @@ router.post('/ingest',
 
           const vulnerabilityId = vulnResult.rows[0].id;
 
+          // Track this vulnerability ID for auto-resolution comparison
+          currentVulnerabilityIds.push(vulnerabilityId);
+
+          // Check if this vulnerability was previously auto-resolved and needs to be reopened
+          await db.reopenAutoResolvedVulnerability(workloadId, vulnerabilityId, actualScanId);
+
           // Create vulnerability instance
           await db.query(
             `INSERT INTO vulnerability_instances (vulnerability_id, workload_id, scan_id, status, created_at)
@@ -168,6 +177,17 @@ router.post('/ingest',
           if (vuln.severity === 'CRITICAL') {
             criticalVulns++;
           }
+        }
+
+        // Auto-resolve vulnerabilities that are no longer present in this scan for this workload
+        const autoResolvedCount = await db.autoResolveVulnerabilities(
+          workloadId,
+          actualScanId,
+          currentVulnerabilityIds
+        );
+
+        if (autoResolvedCount > 0) {
+          console.log(`Auto-resolved ${autoResolvedCount} vulnerabilities for workload ${workload.name} (ID: ${workloadId})`);
         }
       }
 

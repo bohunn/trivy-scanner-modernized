@@ -200,6 +200,116 @@ export class ApiDatabase {
     }
   }
 
+  /**
+   * Auto-resolve vulnerability instances that are no longer present in the latest scan for a workload
+   * This method compares the current scan results with existing vulnerability instances
+   * @param workloadId - The workload to check
+   * @param scanId - The current scan ID
+   * @param currentVulnerabilityIds - Array of vulnerability IDs found in the current scan
+   * @returns Number of vulnerability instances auto-resolved
+   */
+  async autoResolveVulnerabilities(
+    workloadId: number,
+    scanId: number,
+    currentVulnerabilityIds: number[]
+  ): Promise<number> {
+    // Ensure migration columns exist
+    await this.query(`
+      ALTER TABLE vulnerability_instances
+      ADD COLUMN IF NOT EXISTS resolution_type VARCHAR(20),
+      ADD COLUMN IF NOT EXISTS resolution_reason TEXT,
+      ADD COLUMN IF NOT EXISTS resolved_by_scan_id INTEGER REFERENCES scans(id)
+    `);
+
+    // Find all open vulnerability instances for this workload that are NOT in the current scan
+    const result = await this.query(`
+      UPDATE vulnerability_instances
+      SET
+        status = 'resolved',
+        resolved_at = NOW(),
+        resolution_type = 'auto',
+        resolution_reason = 'Automatically resolved: vulnerability no longer detected in scan',
+        resolved_by_scan_id = $2
+      WHERE workload_id = $1
+        AND status = 'open'
+        AND ($3::integer[] IS NULL OR vulnerability_id != ALL($3::integer[]))
+      RETURNING id, vulnerability_id
+    `, [workloadId, scanId, currentVulnerabilityIds.length > 0 ? currentVulnerabilityIds : null]);
+
+    // Log auto-resolutions as comments
+    for (const row of result.rows) {
+      try {
+        await this.query(`
+          INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+          VALUES ($1, 'System', $2, 'resolution')
+        `, [
+          row.vulnerability_id,
+          `Automatically resolved: Vulnerability no longer detected in scan #${scanId}`
+        ]);
+      } catch (error) {
+        console.error(`Failed to add comment for auto-resolved vulnerability ${row.vulnerability_id}:`, error);
+      }
+    }
+
+    return result.rowCount || 0;
+  }
+
+  /**
+   * Re-open auto-resolved vulnerabilities if they reappear in a subsequent scan
+   * @param workloadId - The workload being scanned
+   * @param vulnerabilityId - The vulnerability that has reappeared
+   * @param scanId - The scan where it reappeared
+   * @returns Whether a re-opening occurred
+   */
+  async reopenAutoResolvedVulnerability(
+    workloadId: number,
+    vulnerabilityId: number,
+    scanId: number
+  ): Promise<boolean> {
+    // Check if there's an auto-resolved instance for this vulnerability + workload combo
+    const checkResult = await this.query(`
+      SELECT id, resolution_type
+      FROM vulnerability_instances
+      WHERE workload_id = $1
+        AND vulnerability_id = $2
+        AND status = 'resolved'
+        AND resolution_type = 'auto'
+      LIMIT 1
+    `, [workloadId, vulnerabilityId]);
+
+    if (checkResult.rows.length === 0) {
+      return false; // Not auto-resolved, don't re-open
+    }
+
+    // Re-open the vulnerability instance
+    await this.query(`
+      UPDATE vulnerability_instances
+      SET
+        status = 'open',
+        resolved_at = NULL,
+        resolution_type = NULL,
+        resolution_reason = NULL,
+        resolved_by_scan_id = NULL
+      WHERE workload_id = $1
+        AND vulnerability_id = $2
+    `, [workloadId, vulnerabilityId]);
+
+    // Add comment about re-opening
+    try {
+      await this.query(`
+        INSERT INTO comments (vulnerability_id, author, comment, comment_type)
+        VALUES ($1, 'System', $2, 'resolution')
+      `, [
+        vulnerabilityId,
+        `Re-opened: Vulnerability reappeared in scan #${scanId} after being auto-resolved`
+      ]);
+    } catch (error) {
+      console.error(`Failed to add comment for re-opened vulnerability ${vulnerabilityId}:`, error);
+    }
+
+    return true;
+  }
+
   // Comments operations
   async getVulnerabilityComments(vulnerabilityId: number): Promise<Comment[]> {
     const result = await this.query(`
