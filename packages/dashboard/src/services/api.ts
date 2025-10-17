@@ -265,6 +265,14 @@ class ApiService {
     return response.data;
   }
 
+  async deleteTriageSession(sessionId: number): Promise<void> {
+    await this.api.delete(`/triage/sessions/${sessionId}`);
+  }
+
+  async deleteTriagePreparation(prepId: number): Promise<void> {
+    await this.api.delete(`/triage/preparations/${prepId}`);
+  }
+
   // Reports
   async getExecutiveSummaryReport(params: {
     start_date?: string;

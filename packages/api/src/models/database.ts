@@ -627,6 +627,44 @@ export class ApiDatabase {
     return result.rowCount > 0;
   }
 
+  async deleteTriageSession(id: number): Promise<boolean> {
+    // Use transaction to delete session and all related data
+    await this.query('BEGIN');
+
+    try {
+      // Delete related preparations
+      await this.query(`
+        DELETE FROM triage_preparations WHERE session_id = $1
+      `, [id]);
+
+      // Delete related bulk plans
+      await this.query(`
+        DELETE FROM triage_bulk_plans WHERE session_id = $1
+      `, [id]);
+
+      // Delete related decisions
+      await this.query(`
+        DELETE FROM triage_decisions WHERE session_id = $1
+      `, [id]);
+
+      // Delete session metrics
+      await this.query(`
+        DELETE FROM triage_session_metrics WHERE session_id = $1
+      `, [id]);
+
+      // Finally, delete the session itself
+      const result = await this.query(`
+        DELETE FROM triage_sessions WHERE id = $1
+      `, [id]);
+
+      await this.query('COMMIT');
+      return result.rowCount > 0;
+    } catch (error) {
+      await this.query('ROLLBACK');
+      throw error;
+    }
+  }
+
   async createTriageDecision(decision: any): Promise<number> {
     // Start a transaction for decision and follow-up actions
     await this.query('BEGIN');
@@ -648,6 +686,25 @@ export class ApiDatabase {
 
       const decisionId = result.rows[0].id;
 
+      // Get preparation notes if they exist
+      const prepResult = await this.query(`
+        SELECT prep_notes FROM triage_preparations
+        WHERE session_id = $1 AND vulnerability_id = $2
+        ORDER BY prep_at DESC
+        LIMIT 1
+      `, [decision.session_id, decision.vulnerability_id]);
+
+      const prepNotes = prepResult.rows[0]?.prep_notes;
+
+      // Combine prep notes and decision notes for comment
+      const commentParts = [];
+      if (prepNotes) {
+        commentParts.push(`Preparation: ${prepNotes}`);
+      }
+      if (decision.notes) {
+        commentParts.push(`Decision: ${decision.notes}`);
+      }
+
       // Perform follow-up actions based on decision type
       switch (decision.decision) {
         case 'accept_risk':
@@ -659,25 +716,31 @@ export class ApiDatabase {
           `, [decision.vulnerability_id]);
 
           // Add comment explaining risk acceptance
+          const acceptComment = commentParts.length > 0
+            ? commentParts.join('\n\n')
+            : 'Risk accepted during triage session';
           await this.query(`
             INSERT INTO comments (vulnerability_id, author, comment, comment_type)
             VALUES ($1, $2, $3, 'triage')
           `, [
             decision.vulnerability_id,
             decision.assigned_to || 'Triage Team',
-            decision.notes || 'Risk accepted during triage session'
+            acceptComment
           ]);
           break;
 
         case 'escalate':
           // Create escalation record
+          const escalateReason = commentParts.length > 0
+            ? commentParts.join('\n\n')
+            : 'Escalated during triage session';
           await this.query(`
             INSERT INTO escalations (vulnerability_id, escalation_level, escalated_by, reason, status)
             VALUES ($1, 1, $2, $3, 'pending')
           `, [
             decision.vulnerability_id,
             decision.assigned_to || 'Triage Team',
-            decision.notes || 'Escalated during triage session'
+            escalateReason
           ]);
 
           // Add comment about escalation
@@ -687,20 +750,24 @@ export class ApiDatabase {
           `, [
             decision.vulnerability_id,
             decision.assigned_to || 'Triage Team',
-            decision.notes || 'Escalated for security review'
+            escalateReason
           ]);
           break;
 
         case 'remediate':
           // Keep vulnerability instances as 'open' for remediation tracking
           // Add comment with remediation plan
+          let remediateComment = `Remediation assigned${decision.assigned_to ? ' to ' + decision.assigned_to : ''}${decision.target_date ? ' with target date ' + decision.target_date : ''}.`;
+          if (commentParts.length > 0) {
+            remediateComment += '\n\n' + commentParts.join('\n\n');
+          }
           await this.query(`
             INSERT INTO comments (vulnerability_id, author, comment, comment_type)
             VALUES ($1, $2, $3, 'triage')
           `, [
             decision.vulnerability_id,
             decision.assigned_to || 'Triage Team',
-            `Remediation assigned${decision.assigned_to ? ' to ' + decision.assigned_to : ''}${decision.target_date ? ' with target date ' + decision.target_date : ''}. ${decision.notes || ''}`
+            remediateComment
           ]);
           break;
 
@@ -713,13 +780,16 @@ export class ApiDatabase {
           `, [decision.vulnerability_id]);
 
           // Add comment with false positive justification
+          const falsePositiveComment = commentParts.length > 0
+            ? commentParts.join('\n\n')
+            : 'Marked as false positive during triage';
           await this.query(`
             INSERT INTO comments (vulnerability_id, author, comment, comment_type)
             VALUES ($1, $2, $3, 'triage')
           `, [
             decision.vulnerability_id,
             decision.assigned_to || 'Triage Team',
-            decision.notes || 'Marked as false positive during triage'
+            falsePositiveComment
           ]);
           break;
       }
@@ -763,6 +833,14 @@ export class ApiDatabase {
       SET ${setClause}
       WHERE id = $1
     `, values);
+
+    return result.rowCount > 0;
+  }
+
+  async deleteTriagePreparation(id: number): Promise<boolean> {
+    const result = await this.query(`
+      DELETE FROM triage_preparations WHERE id = $1
+    `, [id]);
 
     return result.rowCount > 0;
   }

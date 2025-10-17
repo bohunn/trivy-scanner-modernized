@@ -240,6 +240,20 @@ router.patch('/preparations/:id',
   })
 );
 
+router.delete('/preparations/:id',
+  validateParams(idParamSchema),
+  asyncHandler(async (req: any, res: any) => {
+    const prepId = parseInt(req.params.id);
+    const success = await db.deleteTriagePreparation(prepId);
+
+    if (!success) {
+      throw new NotFoundError('Preparation entry not found');
+    }
+
+    res.json({ message: 'Preparation entry deleted successfully' });
+  })
+);
+
 // Bulk plan endpoints
 router.get('/sessions/:id/bulk-plans',
   validateParams(idParamSchema),
@@ -318,6 +332,21 @@ router.get('/overdue',
   asyncHandler(async (req: any, res: any) => {
     const overdueItems = await db.getOverdueResolutions();
     res.json(overdueItems);
+  })
+);
+
+// Delete triage session
+router.delete('/sessions/:id',
+  validateParams(idParamSchema),
+  asyncHandler(async (req: any, res: any) => {
+    const sessionId = parseInt(req.params.id);
+    const success = await db.deleteTriageSession(sessionId);
+
+    if (!success) {
+      throw new NotFoundError('Triage session not found');
+    }
+
+    res.json({ message: 'Triage session deleted successfully' });
   })
 );
 

@@ -12,7 +12,8 @@ import {
   MessageSquare,
   ChevronLeft,
   ChevronRight,
-  SkipForward
+  SkipForward,
+  Trash2
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -180,6 +181,23 @@ export function Triage() {
       queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
       queryClient.invalidateQueries({ queryKey: ['triage-session-metrics'] });
       setCurrentSession(null);
+    }
+  });
+
+  // Delete triage session mutation
+  const deleteSessionMutation = useMutation({
+    mutationFn: (sessionId: number) => apiService.deleteTriageSession(sessionId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
+      setCurrentSession(null);
+    }
+  });
+
+  // Delete preparation mutation
+  const deletePreparationMutation = useMutation({
+    mutationFn: (prepId: number) => apiService.deleteTriagePreparation(prepId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['triage-preparations'] });
     }
   });
 
@@ -406,6 +424,19 @@ export function Triage() {
                 >
                   Back to Overview
                 </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    if (window.confirm('Are you sure you want to delete this triage session? This action cannot be undone.')) {
+                      deleteSessionMutation.mutate(currentSession.id);
+                    }
+                  }}
+                  disabled={deleteSessionMutation.isPending}
+                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Delete Session
+                </Button>
               </div>
               {currentSession.status === 'PREPARING' && (
                 <p className="text-sm text-gray-600 italic">
@@ -449,8 +480,24 @@ export function Triage() {
                       </p>
                     </div>
                   </div>
-                  <div className="text-sm text-gray-500">
-                    {formatRelativeTime(session.created_at)}
+                  <div className="flex items-center gap-3">
+                    <div className="text-sm text-gray-500">
+                      {formatRelativeTime(session.created_at)}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (window.confirm('Are you sure you want to delete this triage session? This action cannot be undone.')) {
+                          deleteSessionMutation.mutate(session.id);
+                        }
+                      }}
+                      disabled={deleteSessionMutation.isPending}
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -693,16 +740,36 @@ export function Triage() {
                               CVE Database
                             </Button>
                           )}
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              // Add all contexts of this CVE to the session
-                              vulns.forEach(v => addPreparationEntry(v));
-                            }}
-                          >
-                            <Plus className="w-4 h-4 mr-1" />
-                            Add to Session {vulns.length > 1 ? `(${vulns.length})` : ''}
-                          </Button>
+                          {(() => {
+                            // Check if any of the vulns in this group are already added
+                            const isAdded = vulns.some(v =>
+                              preparations?.some(prep => prep.vulnerability_id === v.id)
+                            );
+
+                            return (
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  // Add all contexts of this CVE to the session
+                                  vulns.forEach(v => addPreparationEntry(v));
+                                }}
+                                disabled={isAdded}
+                                className={isAdded ? 'bg-green-100 text-green-700 border-green-300' : ''}
+                              >
+                                {isAdded ? (
+                                  <>
+                                    <CheckCircle2 className="w-4 h-4 mr-1" />
+                                    Added
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus className="w-4 h-4 mr-1" />
+                                    Add to Session {vulns.length > 1 ? `(${vulns.length})` : ''}
+                                  </>
+                                )}
+                              </Button>
+                            );
+                          })()}
                           <Button
                             size="sm"
                             variant="outline"
@@ -811,56 +878,80 @@ export function Triage() {
             <CardHeader>
               <CardTitle>Preparation Summary</CardTitle>
             </CardHeader>
-            <CardContent>
-              {preparationsLoading ? (
-                <p>Loading preparations...</p>
-              ) : preparations && preparations.length > 0 ? (
-                <div className="space-y-3">
-                  {Object.entries(
-                    preparations.reduce((acc: any, prep: TriagePreparation) => {
-                      acc[prep.priority_flag] = (acc[prep.priority_flag] || 0) + 1;
-                      return acc;
-                    }, {})
-                  ).map(([priority, count]) => (
-                    <div key={priority} className="flex items-center justify-between">
-                      <Badge className={PRIORITY_COLORS[priority as keyof typeof PRIORITY_COLORS]}>
-                        {priority.toUpperCase()}
-                      </Badge>
-                      <span className="font-medium">{count as number}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-gray-500">No preparations yet.</p>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Session Transition */}
-          {currentSession?.status === 'PREPARING' && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Ready for Triage Session?</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-sm text-gray-600">
-                  Once you've completed the preparation phase, you can start the active triage session with your team.
-                </p>
+            <CardContent className="space-y-4">
+              {/* Start Triage Button at Top */}
+              {currentSession?.status === 'PREPARING' && (
                 <Button
                   onClick={() => updateSessionStatusMutation.mutate({
                     sessionId: currentSession.id,
                     status: 'ACTIVE',
                     user: currentSession.prep_lead || 'system'
                   })}
-                  disabled={updateSessionStatusMutation.isPending}
+                  disabled={updateSessionStatusMutation.isPending || !preparations || preparations.length === 0}
                   className="w-full"
                 >
                   <Play className="w-4 h-4 mr-2" />
-                  Start Active Triage Session
+                  Start Triage Session
                 </Button>
-              </CardContent>
-            </Card>
-          )}
+              )}
+
+              {/* CVE List */}
+              {preparationsLoading ? (
+                <p className="text-sm text-gray-500">Loading preparations...</p>
+              ) : preparations && preparations.length > 0 ? (
+                <>
+                  <div className="max-h-96 overflow-y-auto border rounded-lg">
+                    <div className="divide-y">
+                      {preparations.map((prep: TriagePreparation) => (
+                        <div key={prep.id} className="p-3 hover:bg-gray-50 flex items-center justify-between gap-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-1">
+                              <Badge className={SEVERITY_COLORS[prep.severity as keyof typeof SEVERITY_COLORS] || SEVERITY_COLORS.UNKNOWN}>
+                                {prep.severity}
+                              </Badge>
+                              <Badge className={PRIORITY_COLORS[prep.priority_flag as keyof typeof PRIORITY_COLORS]}>
+                                {prep.priority_flag?.toUpperCase()}
+                              </Badge>
+                              <span className="font-medium text-sm truncate">{prep.cve_id}</span>
+                            </div>
+                            <p className="text-xs text-gray-600 truncate">{prep.package_name}</p>
+                            {prep.prep_notes && (
+                              <p className="text-xs text-gray-500 mt-1 truncate" title={prep.prep_notes}>
+                                {prep.prep_notes}
+                              </p>
+                            )}
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              if (window.confirm(`Remove ${prep.cve_id} from this session?`)) {
+                                deletePreparationMutation.mutate(prep.id);
+                              }
+                            }}
+                            disabled={deletePreparationMutation.isPending}
+                            className="flex-shrink-0"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Total Count */}
+                  <div className="flex items-center justify-between pt-2 border-t">
+                    <span className="text-sm font-medium text-gray-700">Total CVEs</span>
+                    <span className="text-lg font-bold">{preparations.length}</span>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-gray-500 text-center py-8">
+                  No CVEs added yet. Start by adding vulnerabilities from the list.
+                </p>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Quick Bulk Plan Creator */}
           <Card>
