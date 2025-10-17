@@ -925,7 +925,7 @@ export function Triage() {
                             variant="outline"
                             size="sm"
                             onClick={() => {
-                              if (window.confirm(`Remove ${prep.cve_id} from this session?`)) {
+                              if (prep.id && window.confirm(`Remove ${prep.cve_id} from this session?`)) {
                                 deletePreparationMutation.mutate(prep.id);
                               }
                             }}
