@@ -314,7 +314,7 @@ export function Reports() {
                     <div>
                       {vuln.image_name && (
                         <p className="text-sm text-gray-700">
-                          <span className="font-medium">Image:</span> {vuln.image_name}
+                          <span className="font-medium">Image:</span> <span className="font-mono">{vuln.image_name}{vuln.image_tag && `:${vuln.image_tag}`}</span>
                         </p>
                       )}
                       {vuln.fixed_version && (

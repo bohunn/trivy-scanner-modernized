@@ -23,6 +23,7 @@ export interface Workload {
   name: string;
   kind: 'Deployment' | 'StatefulSet' | 'Pod' | 'CronJob';
   image_name?: string;
+  image_tag?: string;
   image_created?: string;
   base_image_created?: string;
   created_at: string;

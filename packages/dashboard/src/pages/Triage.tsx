@@ -837,6 +837,9 @@ export function Triage() {
                                     <span className="font-medium">Image:</span>{' '}
                                     <span className="font-mono bg-gray-200 px-1 rounded">
                                       {workload.image_name}
+                                      {workload.image_tag && (
+                                        <span className="text-blue-600">:{workload.image_tag}</span>
+                                      )}
                                     </span>
                                   </div>
                                 )}
@@ -1157,6 +1160,9 @@ export function Triage() {
                                   <span className="font-medium">Image:</span>{' '}
                                   <span className="font-mono bg-gray-200 px-1 rounded">
                                     {workload.image_name}
+                                    {workload.image_tag && (
+                                      <span className="text-blue-600">:{workload.image_tag}</span>
+                                    )}
                                   </span>
                                 </div>
                               )}
