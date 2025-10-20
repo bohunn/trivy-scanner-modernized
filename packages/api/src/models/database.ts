@@ -427,17 +427,34 @@ export class ApiDatabase {
 
   // Dashboard metrics
   async getDashboardMetrics(): Promise<DashboardMetrics> {
-    const [severityResult, statusResult, scansResult, escalationsResult] = await Promise.all([
-      this.query(`
-        SELECT severity, COUNT(*) as count
-        FROM vulnerabilities
-        GROUP BY severity
-      `),
-      this.query(`
-        SELECT status, COUNT(*) as count
-        FROM vulnerability_instances
-        GROUP BY status
-      `),
+    // Get unique vulnerabilities with at least one instance, grouped by their overall status
+    // A vulnerability is "open" if ANY instance is open
+    // A vulnerability is "resolved" ONLY if ALL instances are resolved
+    const metricsResult = await this.query(`
+      WITH vulnerability_status AS (
+        SELECT
+          v.id,
+          v.severity,
+          CASE
+            WHEN COUNT(*) FILTER (WHERE vi.status = 'open') > 0 THEN 'open'
+            WHEN COUNT(*) FILTER (WHERE vi.status = 'false_positive') = COUNT(*) THEN 'false_positive'
+            WHEN COUNT(*) FILTER (WHERE vi.status = 'accepted_risk') = COUNT(*) THEN 'accepted_risk'
+            WHEN COUNT(*) FILTER (WHERE vi.status = 'resolved') = COUNT(*) THEN 'resolved'
+            ELSE 'open'
+          END as overall_status
+        FROM vulnerabilities v
+        INNER JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+        GROUP BY v.id, v.severity
+      )
+      SELECT
+        severity,
+        overall_status as status,
+        COUNT(*) as count
+      FROM vulnerability_status
+      GROUP BY severity, overall_status
+    `);
+
+    const [scansResult, escalationsResult, autoResolvedResult, manualResolvedResult] = await Promise.all([
       this.query(`
         SELECT COUNT(*) as count
         FROM scans
@@ -447,18 +464,33 @@ export class ApiDatabase {
         SELECT COUNT(*) as count
         FROM escalations
         WHERE status = 'pending'
+      `),
+      this.query(`
+        SELECT COUNT(DISTINCT vulnerability_id) as count
+        FROM vulnerability_instances
+        WHERE resolution_type = 'auto'
+        AND resolved_at > NOW() - INTERVAL '7 days'
+      `),
+      this.query(`
+        SELECT COUNT(DISTINCT vulnerability_id) as count
+        FROM vulnerability_instances
+        WHERE resolution_type = 'manual'
+        AND resolved_at > NOW() - INTERVAL '7 days'
       `)
     ]);
 
-    const severityMap = severityResult.rows.reduce((acc: any, row: any) => {
-      acc[row.severity] = parseInt(row.count);
-      return acc;
-    }, {});
+    // Build severity and status maps
+    const severityMap: Record<string, number> = {};
+    const statusMap: Record<string, number> = {};
 
-    const statusMap = statusResult.rows.reduce((acc: any, row: any) => {
-      acc[row.status] = parseInt(row.count);
-      return acc;
-    }, {});
+    for (const row of metricsResult.rows) {
+      const severity = row.severity;
+      const status = row.status;
+      const count = parseInt(row.count);
+
+      severityMap[severity] = (severityMap[severity] || 0) + count;
+      statusMap[status] = (statusMap[status] || 0) + count;
+    }
 
     return {
       total_vulnerabilities: Object.values(severityMap).reduce((sum: number, count: any) => sum + count, 0) as number,
@@ -477,7 +509,9 @@ export class ApiDatabase {
       },
       recent_scans: parseInt(scansResult.rows[0].count),
       active_escalations: parseInt(escalationsResult.rows[0].count),
-      avg_resolution_time_days: await this.calculateAvgResolutionTimeDays()
+      avg_resolution_time_days: await this.calculateAvgResolutionTimeDays(),
+      auto_resolved_last_7_days: parseInt(autoResolvedResult.rows[0]?.count || '0'),
+      manually_resolved_last_7_days: parseInt(manualResolvedResult.rows[0]?.count || '0')
     };
   }
 
@@ -560,7 +594,7 @@ export class ApiDatabase {
           v.primary_url,
           v.first_detected,
           v.fixed_version,
-          COUNT(DISTINCT vi.id) as affected_workloads,
+          COUNT(DISTINCT w.id) as affected_workloads,
           JSON_AGG(DISTINCT jsonb_build_object(
             'id', w.id,
             'name', w.name,
@@ -591,7 +625,7 @@ export class ApiDatabase {
           v.primary_url,
           v.first_detected,
           v.fixed_version,
-          COUNT(DISTINCT vi.id) as affected_workloads,
+          COUNT(DISTINCT w.id) as affected_workloads,
           JSON_AGG(DISTINCT jsonb_build_object(
             'id', w.id,
             'name', w.name,
@@ -982,10 +1016,12 @@ export class ApiDatabase {
             'namespace', w.namespace,
             'kind', w.kind,
             'image_name', w.image_name,
-            'image_tag', w.image_tag
-          )) FILTER (WHERE w.id IS NOT NULL),
+            'image_tag', w.image_tag,
+            'instance_status', vi.status
+          )) FILTER (WHERE w.id IS NOT NULL AND vi.status = 'open'),
           '[]'::json
-        ) as workloads
+        ) as workloads,
+        COUNT(DISTINCT CASE WHEN vi.status = 'open' THEN w.id END) as affected_workloads_count
       FROM triage_preparations tp
       JOIN vulnerabilities v ON tp.vulnerability_id = v.id
       LEFT JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id

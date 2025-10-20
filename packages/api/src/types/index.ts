@@ -110,6 +110,8 @@ export interface DashboardMetrics {
   recent_scans: number;
   active_escalations: number;
   avg_resolution_time_days: number;
+  auto_resolved_last_7_days?: number;
+  manually_resolved_last_7_days?: number;
 }
 
 export interface VulnerabilityTrend {
