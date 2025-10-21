@@ -478,7 +478,10 @@ export function Triage() {
                 <div
                   key={session.id}
                   className="flex items-center justify-between p-3 border rounded-lg cursor-pointer hover:bg-gray-50"
-                  onClick={() => setCurrentSession(session)}
+                  onClick={async () => {
+                    const fullSession = await apiService.getTriageSessionById(session.id);
+                    setCurrentSession(fullSession);
+                  }}
                 >
                   <div className="flex items-center gap-3">
                     <Badge className={STATUS_COLORS[session.status]}>
