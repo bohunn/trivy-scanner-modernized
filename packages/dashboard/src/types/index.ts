@@ -156,8 +156,21 @@ export interface TriageDecision {
   created_at: string;
   cve_id?: string;
   package_name?: string;
+  package_version?: string;
   severity?: string;
   title?: string;
+  description?: string;
+  primary_url?: string;
+  fixed_version?: string;
+  affected_instances?: number;
+  affected_workloads?: number;
+  remediation_id?: number;
+  remediation_status?: 'planned' | 'in_progress' | 'completed' | 'abandoned';
+  remediation_priority?: 'critical' | 'high' | 'medium' | 'low';
+  remediation_completed_at?: string;
+  remediation_completion_method?: 'auto_resolved' | 'manual' | 'version_upgrade';
+  remediation_updated_at?: string;
+  workloads?: Workload[];
 }
 
 export interface TriageReport {

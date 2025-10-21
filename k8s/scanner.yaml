@@ -4,6 +4,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: trivy-scanner
+  namespace: trivy-scanner
   labels:
     app: trivy-scanner
     app.kubernetes.io/name: trivy-scanner
@@ -21,7 +22,7 @@ spec:
       serviceAccountName: trivy-scanner
       containers:
       - name: scanner
-        image: bohunn/trivy-scanner-modernized-scanner:sha-90b5a66
+        image: bohunn/trivy-scanner-modernized-scanner:sha-abb479f
         env:
         - name: DATABASE_URL
           valueFrom:

@@ -13,7 +13,12 @@ import {
   ChevronLeft,
   ChevronRight,
   SkipForward,
-  Trash2
+  Trash2,
+  Download,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  AlertCircle
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -57,6 +62,12 @@ export function Triage() {
   const [showCommentModal, setShowCommentModal] = useState<{ vulnId: number; vulnCve: string } | null>(null);
   const [commentText, setCommentText] = useState('');
   const [currentTriageIndex, setCurrentTriageIndex] = useState(0);
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    remediate: true,
+    escalate: true,
+    accept_risk: false,
+    false_positive: false
+  });
 
   const queryClient = useQueryClient();
 
@@ -1279,6 +1290,440 @@ export function Triage() {
     );
   };
 
+  // Render completed session with detailed audit trail
+  const renderCompletedSession = () => {
+    if (!currentSession) return null;
+
+    const decisions = currentSession.decisions || [];
+
+    // Group decisions by type
+    const decisionsByType = {
+      remediate: decisions.filter(d => d.decision === 'remediate'),
+      escalate: decisions.filter(d => d.decision === 'escalate'),
+      accept_risk: decisions.filter(d => d.decision === 'accept_risk'),
+      false_positive: decisions.filter(d => d.decision === 'false_positive')
+    };
+
+    const toggleSection = (section: string) => {
+      setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
+    };
+
+    const exportToJSON = () => {
+      const exportData = {
+        session: {
+          id: currentSession.id,
+          session_date: currentSession.session_date,
+          status: currentSession.status,
+          prep_lead: currentSession.prep_lead,
+          created_at: currentSession.created_at,
+          completed_at: currentSession.updated_at
+        },
+        metrics: sessionMetrics,
+        decisions: decisions.map(d => ({
+          cve_id: d.cve_id,
+          severity: d.severity,
+          package_name: d.package_name,
+          package_version: d.package_version,
+          decision: d.decision,
+          assigned_to: d.assigned_to,
+          target_date: d.target_date,
+          notes: d.notes,
+          affected_workloads: d.affected_workloads,
+          remediation_status: d.remediation_status,
+          remediation_completed_at: d.remediation_completed_at
+        }))
+      };
+
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `triage-session-${currentSession.id}-${currentSession.session_date}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+
+    const exportToCSV = () => {
+      const csvRows = [
+        ['CVE ID', 'Severity', 'Package', 'Version', 'Decision', 'Assigned To', 'Target Date', 'Affected Workloads', 'Remediation Status', 'Notes'].join(',')
+      ];
+
+      decisions.forEach(d => {
+        const row = [
+          d.cve_id || '',
+          d.severity || '',
+          d.package_name || '',
+          d.package_version || '',
+          d.decision,
+          d.assigned_to || '',
+          d.target_date || '',
+          d.affected_workloads || 0,
+          d.remediation_status || 'N/A',
+          `"${(d.notes || '').replace(/"/g, '""')}"`
+        ].join(',');
+        csvRows.push(row);
+      });
+
+      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `triage-session-${currentSession.id}-${currentSession.session_date}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+
+    const renderDecisionCard = (decision: any) => {
+      const REMEDIATION_STATUS_COLORS = {
+        planned: 'text-blue-600 bg-blue-50 border-blue-200',
+        in_progress: 'text-orange-600 bg-orange-50 border-orange-200',
+        completed: 'text-green-600 bg-green-50 border-green-200',
+        abandoned: 'text-gray-600 bg-gray-50 border-gray-200'
+      };
+
+      return (
+        <div key={decision.id} className="border rounded-lg p-4 space-y-3 hover:bg-gray-50">
+          {/* CVE Header */}
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-3 flex-wrap">
+              <Badge className={SEVERITY_COLORS[decision.severity as keyof typeof SEVERITY_COLORS] || SEVERITY_COLORS.UNKNOWN}>
+                {decision.severity}
+              </Badge>
+              <span className="font-medium text-lg">{decision.cve_id}</span>
+              <span className="text-gray-600">{decision.package_name}</span>
+              {decision.package_version && (
+                <span className="text-sm text-gray-500">v{decision.package_version}</span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => window.open(`/vulnerabilities/${decision.vulnerability_id}`, '_blank')}
+              >
+                <ExternalLink className="w-4 h-4 mr-1" />
+                Details
+              </Button>
+              {decision.cve_id && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => window.open(`https://nvd.nist.gov/vuln/detail/${decision.cve_id}`, '_blank')}
+                  >
+                    <ExternalLink className="w-4 h-4 mr-1" />
+                    NVD
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => window.open(`https://cve.mitre.org/cgi-bin/cvename.cgi?name=${decision.cve_id}`, '_blank')}
+                  >
+                    <ExternalLink className="w-4 h-4 mr-1" />
+                    MITRE
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* CVE Description */}
+          {decision.title && (
+            <p className="text-sm text-gray-700">{decision.title}</p>
+          )}
+
+          {/* Decision Info */}
+          <div className="flex items-center gap-4 text-sm text-gray-600">
+            {decision.assigned_to && (
+              <div className="flex items-center gap-1">
+                <Target className="w-4 h-4" />
+                <span>Assigned: {decision.assigned_to}</span>
+              </div>
+            )}
+            {decision.target_date && (
+              <div className="flex items-center gap-1">
+                <Clock className="w-4 h-4" />
+                <span>Target: {formatDate(decision.target_date)}</span>
+              </div>
+            )}
+            {decision.affected_workloads > 0 && (
+              <div className="flex items-center gap-1">
+                <AlertCircle className="w-4 h-4" />
+                <span>{decision.affected_workloads} workload(s)</span>
+              </div>
+            )}
+          </div>
+
+          {/* Remediation Status (for remediate decisions) */}
+          {decision.decision === 'remediate' && decision.remediation_status && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-blue-900">Remediation Status</span>
+                <Badge className={REMEDIATION_STATUS_COLORS[decision.remediation_status as keyof typeof REMEDIATION_STATUS_COLORS]}>
+                  {decision.remediation_status.toUpperCase().replace('_', ' ')}
+                </Badge>
+              </div>
+              {decision.remediation_completed_at && (
+                <div className="text-xs text-blue-800">
+                  <CheckCircle2 className="w-3 h-3 inline mr-1" />
+                  Completed: {formatDate(decision.remediation_completed_at)}
+                  {decision.remediation_completion_method && ` (${decision.remediation_completion_method.replace('_', ' ')})`}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Decision Notes */}
+          {decision.notes && (
+            <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+              <p className="text-sm text-gray-700">{decision.notes}</p>
+            </div>
+          )}
+
+          {/* Affected Workloads */}
+          {decision.workloads && decision.workloads.length > 0 && (
+            <div className="border-t pt-3">
+              <p className="text-sm font-medium text-gray-700 mb-2">
+                Affected Workloads ({decision.workloads.length}):
+              </p>
+              <div className="space-y-2">
+                {decision.workloads.slice(0, 3).map((workload: any, idx: number) => (
+                  <div key={`${workload.id}-${idx}`} className="bg-gray-50 rounded-lg p-2 space-y-1">
+                    <div className="flex items-center gap-2 text-xs">
+                      <Badge variant="default" className="text-xs bg-blue-100 text-blue-800">
+                        {workload.namespace}
+                      </Badge>
+                      <span className="text-gray-600 font-medium">{workload.name}</span>
+                      <span className="text-gray-500">({workload.kind})</span>
+                    </div>
+                    {workload.image_name && (
+                      <div className="text-xs text-gray-600">
+                        <span className="font-medium">Image:</span>{' '}
+                        <span className="font-mono bg-gray-200 px-1 rounded">
+                          {workload.image_name}
+                          {workload.image_tag && (
+                            <span className="text-blue-600">:{workload.image_tag}</span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {decision.workloads.length > 3 && (
+                  <p className="text-xs text-gray-500">
+                    +{decision.workloads.length - 3} more workloads
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Fixed Version */}
+          {decision.fixed_version && (
+            <div className="text-xs text-green-600 border-t pt-2">
+              <span className="font-medium">Fixed in:</span> {decision.fixed_version}
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    const renderDecisionSection = (title: string, decisionType: string, icon: any, count: number, color: string) => {
+      const isExpanded = expandedSections[decisionType];
+      const sectionDecisions = decisionsByType[decisionType as keyof typeof decisionsByType];
+
+      return (
+        <Card key={decisionType}>
+          <CardHeader>
+            <div
+              className="flex items-center justify-between cursor-pointer"
+              onClick={() => toggleSection(decisionType)}
+            >
+              <div className="flex items-center gap-3">
+                <div className={`p-2 rounded-lg ${color}`}>
+                  {icon}
+                </div>
+                <div>
+                  <CardTitle className="text-lg">{title}</CardTitle>
+                  <p className="text-sm text-gray-600">{count} decision{count !== 1 ? 's' : ''}</p>
+                </div>
+              </div>
+              <Button variant="outline" size="sm">
+                {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </Button>
+            </div>
+          </CardHeader>
+          {isExpanded && sectionDecisions.length > 0 && (
+            <CardContent>
+              <div className="space-y-4">
+                {sectionDecisions.map(renderDecisionCard)}
+              </div>
+            </CardContent>
+          )}
+        </Card>
+      );
+    };
+
+    return (
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <Button variant="outline" onClick={() => setCurrentSession(null)}>
+              ← Back
+            </Button>
+            <div>
+              <h2 className="text-2xl font-bold">Completed Session Audit Trail</h2>
+              <p className="text-sm text-gray-600">
+                {formatDate(currentSession.session_date)} • {currentSession.prep_lead}
+              </p>
+            </div>
+            <Badge className={STATUS_COLORS[currentSession.status]}>
+              {currentSession.status}
+            </Badge>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={exportToJSON}>
+              <Download className="w-4 h-4 mr-2" />
+              Export JSON
+            </Button>
+            <Button variant="outline" size="sm" onClick={exportToCSV}>
+              <Download className="w-4 h-4 mr-2" />
+              Export CSV
+            </Button>
+          </div>
+        </div>
+
+        {/* Decision Summary */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Decision Summary</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="text-center">
+                <p className="text-3xl font-bold text-blue-600">{decisionsByType.remediate.length}</p>
+                <p className="text-sm text-gray-600">Remediate</p>
+              </div>
+              <div className="text-center">
+                <p className="text-3xl font-bold text-orange-600">{decisionsByType.escalate.length}</p>
+                <p className="text-sm text-gray-600">Escalate</p>
+              </div>
+              <div className="text-center">
+                <p className="text-3xl font-bold text-green-600">{decisionsByType.accept_risk.length}</p>
+                <p className="text-sm text-gray-600">Accept Risk</p>
+              </div>
+              <div className="text-center">
+                <p className="text-3xl font-bold text-gray-600">{decisionsByType.false_positive.length}</p>
+                <p className="text-sm text-gray-600">False Positive</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Detailed Decisions by Type */}
+        <div className="space-y-4">
+          {renderDecisionSection(
+            'Remediate',
+            'remediate',
+            <Target className="w-5 h-5 text-blue-600" />,
+            decisionsByType.remediate.length,
+            'bg-blue-50'
+          )}
+          {renderDecisionSection(
+            'Escalate',
+            'escalate',
+            <Flag className="w-5 h-5 text-orange-600" />,
+            decisionsByType.escalate.length,
+            'bg-orange-50'
+          )}
+          {renderDecisionSection(
+            'Accept Risk',
+            'accept_risk',
+            <CheckCircle2 className="w-5 h-5 text-green-600" />,
+            decisionsByType.accept_risk.length,
+            'bg-green-50'
+          )}
+          {renderDecisionSection(
+            'False Positive',
+            'false_positive',
+            <X className="w-5 h-5 text-gray-600" />,
+            decisionsByType.false_positive.length,
+            'bg-gray-50'
+          )}
+        </div>
+
+        {/* Session Metrics and Bulk Plans */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Session Metrics</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {sessionMetrics ? (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-sm text-gray-600">Total Vulnerabilities</p>
+                    <p className="text-2xl font-bold">{sessionMetrics.total_vulnerabilities}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Decisions Made</p>
+                    <p className="text-2xl font-bold">{sessionMetrics.decisions_made}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Bulk Operations</p>
+                    <p className="text-2xl font-bold">{sessionMetrics.bulk_operations_count}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Efficiency Score</p>
+                    <p className="text-2xl font-bold">
+                      {sessionMetrics.efficiency_score?.toFixed(2) || '0.00'}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p>Loading metrics...</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Bulk Plans</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {bulkPlansLoading ? (
+                <p>Loading bulk plans...</p>
+              ) : bulkPlans && bulkPlans.length > 0 ? (
+                <div className="space-y-3">
+                  {bulkPlans.map((plan: TriageBulkPlan) => (
+                    <div key={plan.id} className="border rounded-lg p-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="font-medium">{plan.name}</h4>
+                        <Badge variant="default">{plan.status}</Badge>
+                      </div>
+                      <p className="text-sm text-gray-600 mb-2">{plan.description}</p>
+                      <div className="flex justify-between text-xs text-gray-500">
+                        <span>Action: {plan.action}</span>
+                        <span>Count: {plan.actual_count || plan.estimated_count}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-gray-500">No bulk plans created.</p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  };
+
   // Main render
   return (
     <div className="space-y-6">
@@ -1289,83 +1734,7 @@ export function Triage() {
       ) : currentSession.status === 'ACTIVE' ? (
         renderActiveTriageSession()
       ) : (
-        <div className="space-y-6">
-          <div className="flex items-center gap-4">
-            <Button variant="outline" onClick={() => setCurrentSession(null)}>
-              ← Back
-            </Button>
-            <h2 className="text-2xl font-bold">
-              {currentSession.status === 'COMPLETED' ? 'Completed Session' : 'Session'}
-            </h2>
-            <Badge className={STATUS_COLORS[currentSession.status]}>
-              {currentSession.status}
-            </Badge>
-          </div>
-
-          {/* Session metrics and bulk plans */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Session Metrics</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {sessionMetrics ? (
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-sm text-gray-600">Total Vulnerabilities</p>
-                      <p className="text-2xl font-bold">{sessionMetrics.total_vulnerabilities}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Decisions Made</p>
-                      <p className="text-2xl font-bold">{sessionMetrics.decisions_made}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Bulk Operations</p>
-                      <p className="text-2xl font-bold">{sessionMetrics.bulk_operations_count}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Efficiency Score</p>
-                      <p className="text-2xl font-bold">
-                        {sessionMetrics.efficiency_score?.toFixed(2) || '0.00'}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <p>Loading metrics...</p>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Bulk Plans</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {bulkPlansLoading ? (
-                  <p>Loading bulk plans...</p>
-                ) : bulkPlans && bulkPlans.length > 0 ? (
-                  <div className="space-y-3">
-                    {bulkPlans.map((plan: TriageBulkPlan) => (
-                      <div key={plan.id} className="border rounded-lg p-3">
-                        <div className="flex items-center justify-between mb-2">
-                          <h4 className="font-medium">{plan.name}</h4>
-                          <Badge variant="default">{plan.status}</Badge>
-                        </div>
-                        <p className="text-sm text-gray-600 mb-2">{plan.description}</p>
-                        <div className="flex justify-between text-xs text-gray-500">
-                          <span>Action: {plan.action}</span>
-                          <span>Count: {plan.actual_count || plan.estimated_count}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-gray-500">No bulk plans created.</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+        renderCompletedSession()
       )}
 
       {/* Comment Modal */}

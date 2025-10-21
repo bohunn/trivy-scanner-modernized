@@ -236,7 +236,7 @@ export class ApiDatabase {
       RETURNING id, vulnerability_id
     `, [workloadId, scanId, currentVulnerabilityIds.length > 0 ? currentVulnerabilityIds : null]);
 
-    // Log auto-resolutions as comments
+    // Log auto-resolutions as comments and complete remediations
     for (const row of result.rows) {
       try {
         await this.query(`
@@ -246,6 +246,18 @@ export class ApiDatabase {
           row.vulnerability_id,
           `Automatically resolved: Vulnerability no longer detected in scan #${scanId}`
         ]);
+
+        // Check if this vulnerability has an active remediation and complete it
+        await this.query(`
+          UPDATE remediations
+          SET
+            status = 'completed',
+            completed_at = NOW(),
+            completion_method = 'auto_resolved',
+            updated_at = NOW()
+          WHERE vulnerability_id = $1
+          AND status IN ('planned', 'in_progress')
+        `, [row.vulnerability_id]);
       } catch (error) {
         console.error(`Failed to add comment for auto-resolved vulnerability ${row.vulnerability_id}:`, error);
       }
@@ -715,22 +727,65 @@ export class ApiDatabase {
       return null;
     }
 
+    // Get decisions with CVE details, remediation info, and workload counts
     const decisionsResult = await this.query(`
       SELECT
         td.*,
         v.cve_id,
         v.package_name,
+        v.package_version,
         v.severity,
-        v.title
+        v.title,
+        v.description,
+        v.primary_url,
+        v.fixed_version,
+        r.id as remediation_id,
+        r.status as remediation_status,
+        r.priority as remediation_priority,
+        r.completed_at as remediation_completed_at,
+        r.completion_method as remediation_completion_method,
+        r.updated_at as remediation_updated_at,
+        COUNT(DISTINCT vi.id) as affected_instances,
+        COUNT(DISTINCT vi.workload_id) as affected_workloads
       FROM triage_decisions td
       JOIN vulnerabilities v ON td.vulnerability_id = v.id
+      LEFT JOIN remediations r ON r.triage_decision_id = td.id
+      LEFT JOIN vulnerability_instances vi ON vi.vulnerability_id = v.id AND vi.status = 'open'
       WHERE td.session_id = $1
+      GROUP BY td.id, v.id, r.id
       ORDER BY td.created_at DESC
     `, [id]);
 
+    // For each decision, get the workload details
+    const decisionsWithWorkloads = await Promise.all(
+      decisionsResult.rows.map(async (decision: any) => {
+        const workloadsResult = await this.query(`
+          SELECT DISTINCT
+            w.id,
+            w.name,
+            w.namespace,
+            w.kind,
+            w.image_name,
+            w.image_tag,
+            vi.status as instance_status
+          FROM vulnerability_instances vi
+          JOIN workloads w ON vi.workload_id = w.id
+          WHERE vi.vulnerability_id = $1
+          AND vi.status = 'open'
+          ORDER BY w.namespace, w.name
+          LIMIT 10
+        `, [decision.vulnerability_id]);
+
+        return {
+          ...decision,
+          workloads: workloadsResult.rows
+        };
+      })
+    );
+
     return {
       ...sessionResult.rows[0],
-      decisions: decisionsResult.rows
+      decisions: decisionsWithWorkloads
     };
   }
 
@@ -912,6 +967,35 @@ export class ApiDatabase {
             decision.vulnerability_id,
             decision.assigned_to || 'Triage Team',
             remediateComment
+          ]);
+
+          // Create remediation tracking record
+          const vulnInfo = await this.query(`
+            SELECT severity FROM vulnerabilities WHERE id = $1
+          `, [decision.vulnerability_id]);
+
+          const severity = vulnInfo.rows[0]?.severity;
+          const priority = severity === 'CRITICAL' ? 'critical' :
+                          severity === 'HIGH' ? 'high' :
+                          severity === 'MEDIUM' ? 'medium' : 'low';
+
+          await this.query(`
+            INSERT INTO remediations (
+              vulnerability_id,
+              triage_decision_id,
+              assigned_to,
+              target_date,
+              priority,
+              status,
+              notes
+            ) VALUES ($1, $2, $3, $4, $5, 'planned', $6)
+          `, [
+            decision.vulnerability_id,
+            decisionId,
+            decision.assigned_to,
+            decision.target_date,
+            priority,
+            decision.notes
           ]);
           break;
 
@@ -1408,6 +1492,128 @@ export class ApiDatabase {
     `);
 
     return result.rows;
+  }
+
+  // Remediation tracking methods
+  async getRemediations(filters: {
+    status?: string;
+    assigned_to?: string;
+    overdue?: boolean;
+  }): Promise<any[]> {
+    let conditions = [];
+    let params: any[] = [];
+    let paramIndex = 1;
+
+    if (filters.status) {
+      conditions.push(`r.status = $${paramIndex++}`);
+      params.push(filters.status);
+    }
+
+    if (filters.assigned_to) {
+      conditions.push(`r.assigned_to = $${paramIndex++}`);
+      params.push(filters.assigned_to);
+    }
+
+    if (filters.overdue) {
+      conditions.push(`r.target_date < NOW() AND r.status NOT IN ('completed', 'abandoned')`);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const result = await this.query(`
+      SELECT
+        r.*,
+        v.cve_id,
+        v.package_name,
+        v.severity,
+        v.title,
+        COALESCE(
+          JSON_AGG(DISTINCT jsonb_build_object(
+            'id', w.id,
+            'name', w.name,
+            'namespace', w.namespace,
+            'kind', w.kind
+          )) FILTER (WHERE w.id IS NOT NULL),
+          '[]'::json
+        ) as affected_workloads,
+        COUNT(DISTINCT w.id) as affected_workloads_count
+      FROM remediations r
+      JOIN vulnerabilities v ON r.vulnerability_id = v.id
+      LEFT JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id AND vi.status = 'open'
+      LEFT JOIN workloads w ON vi.workload_id = w.id
+      ${whereClause}
+      GROUP BY r.id, v.cve_id, v.package_name, v.severity, v.title
+      ORDER BY
+        CASE
+          WHEN r.target_date < NOW() AND r.status NOT IN ('completed', 'abandoned') THEN 0
+          ELSE 1
+        END,
+        r.priority DESC,
+        r.target_date ASC NULLS LAST
+    `, params);
+
+    return result.rows;
+  }
+
+  async getRemediationById(id: number): Promise<any> {
+    const result = await this.query(`
+      SELECT
+        r.*,
+        v.cve_id,
+        v.package_name,
+        v.package_version,
+        v.severity,
+        v.title,
+        v.description,
+        v.primary_url,
+        v.fixed_version,
+        COALESCE(
+          JSON_AGG(DISTINCT jsonb_build_object(
+            'id', w.id,
+            'name', w.name,
+            'namespace', w.namespace,
+            'kind', w.kind,
+            'image_name', w.image_name,
+            'image_tag', w.image_tag
+          )) FILTER (WHERE w.id IS NOT NULL),
+          '[]'::json
+        ) as affected_workloads
+      FROM remediations r
+      JOIN vulnerabilities v ON r.vulnerability_id = v.id
+      LEFT JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id AND vi.status = 'open'
+      LEFT JOIN workloads w ON vi.workload_id = w.id
+      WHERE r.id = $1
+      GROUP BY r.id, v.cve_id, v.package_name, v.package_version, v.severity, v.title, v.description, v.primary_url, v.fixed_version
+    `, [id]);
+
+    return result.rows[0];
+  }
+
+  async updateRemediation(id: number, updates: { status?: string; notes?: string }): Promise<boolean> {
+    const sets = [];
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    if (updates.status) {
+      sets.push(`status = $${paramIndex++}`);
+      params.push(updates.status);
+    }
+
+    if (updates.notes !== undefined) {
+      sets.push(`notes = $${paramIndex++}`);
+      params.push(updates.notes);
+    }
+
+    if (sets.length === 0) return false;
+
+    params.push(id);
+    const result = await this.query(`
+      UPDATE remediations
+      SET ${sets.join(', ')}
+      WHERE id = $${paramIndex}
+    `, params);
+
+    return result.rowCount > 0;
   }
 
   // Reporting methods

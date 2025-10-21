@@ -350,4 +350,43 @@ router.delete('/sessions/:id',
   })
 );
 
+// Remediations endpoints
+router.get('/remediations',
+  asyncHandler(async (req: any, res: any) => {
+    const { status, assigned_to, overdue } = req.query;
+    const remediations = await db.getRemediations({ status, assigned_to, overdue: overdue === 'true' });
+    res.json(remediations);
+  })
+);
+
+router.get('/remediations/:id',
+  validateParams(idParamSchema),
+  asyncHandler(async (req: any, res: any) => {
+    const remediationId = parseInt(req.params.id);
+    const remediation = await db.getRemediationById(remediationId);
+
+    if (!remediation) {
+      throw new NotFoundError('Remediation not found');
+    }
+
+    res.json(remediation);
+  })
+);
+
+router.patch('/remediations/:id',
+  validateParams(idParamSchema),
+  asyncHandler(async (req: any, res: any) => {
+    const remediationId = parseInt(req.params.id);
+    const { status, notes } = req.body;
+
+    const success = await db.updateRemediation(remediationId, { status, notes });
+
+    if (!success) {
+      throw new NotFoundError('Remediation not found');
+    }
+
+    res.json({ message: 'Remediation updated successfully' });
+  })
+);
+
 export default router;
