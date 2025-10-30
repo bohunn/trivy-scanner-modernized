@@ -10,6 +10,15 @@ export const validateQuery = (schema: Joi.ObjectSchema) => {
         details: error.details.map(detail => detail.message)
       });
     }
+
+    // Ensure severity and status are always arrays for SQL ANY() operator
+    if (value.severity !== undefined && !Array.isArray(value.severity)) {
+      value.severity = [value.severity];
+    }
+    if (value.status !== undefined && !Array.isArray(value.status)) {
+      value.status = [value.status];
+    }
+
     // Clear existing properties and copy validated values
     // This works with read-only getters in Express
     Object.keys(req.query).forEach(key => delete req.query[key]);
@@ -54,15 +63,17 @@ export const vulnerabilityListSchema = Joi.object({
   severity: Joi.alternatives().try(
     Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')),
     Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')
-  ).custom((value) => {
-    // Normalize single values to arrays
+  ).custom((value, helpers) => {
+    // Always return as array for SQL ANY() operator
+    if (value === undefined) return value;
     return Array.isArray(value) ? value : [value];
   }),
   status: Joi.alternatives().try(
     Joi.array().items(Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')),
     Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')
-  ).custom((value) => {
-    // Normalize single values to arrays
+  ).custom((value, helpers) => {
+    // Always return as array for SQL ANY() operator
+    if (value === undefined) return value;
     return Array.isArray(value) ? value : [value];
   }),
   namespace: Joi.string(),
