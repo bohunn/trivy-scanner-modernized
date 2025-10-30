@@ -69,7 +69,40 @@ export function Triage() {
     false_positive: false
   });
 
+  // Remediation form state
+  const [showRemediateForm, setShowRemediateForm] = useState(false);
+  const [remediateFormData, setRemediateFormData] = useState({
+    assigned_to: '',
+    target_date: '',
+    notes: ''
+  });
+
   const queryClient = useQueryClient();
+
+  // Helper function to calculate suggested remediation date based on severity
+  const calculateSuggestedDate = (severity: string): string => {
+    const today = new Date();
+    let daysToAdd = 30; // default
+
+    switch (severity) {
+      case 'CRITICAL':
+        daysToAdd = 7;
+        break;
+      case 'HIGH':
+        daysToAdd = 14;
+        break;
+      case 'MEDIUM':
+        daysToAdd = 30;
+        break;
+      case 'LOW':
+        daysToAdd = 60;
+        break;
+    }
+
+    const suggestedDate = new Date(today);
+    suggestedDate.setDate(today.getDate() + daysToAdd);
+    return suggestedDate.toISOString().split('T')[0];
+  };
 
   // Get all triage sessions
   const { data: sessions, isLoading: sessionsLoading } = useQuery({
@@ -1229,7 +1262,7 @@ export function Triage() {
                 <Button
                   className="w-full justify-start"
                   variant="outline"
-                  onClick={() => makeTriageDecision(currentVuln.vulnerability_id, 'remediate', 'Requires remediation')}
+                  onClick={() => setShowRemediateForm(true)}
                   disabled={createTriageDecisionMutation.isPending}
                 >
                   <Target className="w-4 h-4 mr-2 text-blue-600" />
@@ -1258,6 +1291,123 @@ export function Triage() {
                 </Button>
               </CardContent>
             </Card>
+
+            {showRemediateForm && currentVuln && (
+              <Card className="mt-4 border-blue-200 bg-blue-50">
+                <CardContent className="pt-6">
+                  <h3 className="font-semibold mb-4">Remediation Details</h3>
+
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium mb-1">
+                        Assign To <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="developer@company.com or team name"
+                        value={remediateFormData.assigned_to}
+                        onChange={(e) => setRemediateFormData({
+                          ...remediateFormData,
+                          assigned_to: e.target.value
+                        })}
+                        className="w-full px-3 py-2 border rounded-md"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium mb-1">
+                        Target Fix Date <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        value={remediateFormData.target_date}
+                        onChange={(e) => setRemediateFormData({
+                          ...remediateFormData,
+                          target_date: e.target.value
+                        })}
+                        min={new Date().toISOString().split('T')[0]}
+                        className="w-full px-3 py-2 border rounded-md"
+                      />
+                      <p className="text-sm text-gray-600 mt-1">
+                        Suggested: {calculateSuggestedDate(currentVuln.severity || 'MEDIUM')}
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium mb-1">
+                        Notes (optional)
+                      </label>
+                      <textarea
+                        placeholder="Additional context or requirements... (Ctrl+Enter to submit)"
+                        value={remediateFormData.notes}
+                        onChange={(e) => setRemediateFormData({
+                          ...remediateFormData,
+                          notes: e.target.value
+                        })}
+                        onKeyDown={(e) => {
+                          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                            e.preventDefault();
+                            if (remediateFormData.assigned_to && remediateFormData.target_date) {
+                              createTriageDecisionMutation.mutate({
+                                session_id: currentSession!.id,
+                                vulnerability_id: currentVuln.vulnerability_id,
+                                decision: 'remediate',
+                                assigned_to: remediateFormData.assigned_to,
+                                target_date: remediateFormData.target_date,
+                                notes: remediateFormData.notes || 'Requires remediation'
+                              });
+                              setShowRemediateForm(false);
+                              setRemediateFormData({ assigned_to: '', target_date: '', notes: '' });
+
+                              // Move to next CVE after making a decision
+                              if (preparations && currentTriageIndex < preparations.length - 1) {
+                                setCurrentTriageIndex(currentTriageIndex + 1);
+                              }
+                            }
+                          }
+                        }}
+                        rows={3}
+                        className="w-full px-3 py-2 border rounded-md"
+                      />
+                    </div>
+
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => {
+                          createTriageDecisionMutation.mutate({
+                            session_id: currentSession!.id,
+                            vulnerability_id: currentVuln.vulnerability_id,
+                            decision: 'remediate',
+                            assigned_to: remediateFormData.assigned_to,
+                            target_date: remediateFormData.target_date,
+                            notes: remediateFormData.notes || 'Requires remediation'
+                          });
+                          setShowRemediateForm(false);
+                          setRemediateFormData({ assigned_to: '', target_date: '', notes: '' });
+
+                          // Move to next CVE after making a decision
+                          if (preparations && currentTriageIndex < preparations.length - 1) {
+                            setCurrentTriageIndex(currentTriageIndex + 1);
+                          }
+                        }}
+                        disabled={!remediateFormData.assigned_to || !remediateFormData.target_date || createTriageDecisionMutation.isPending}
+                      >
+                        Confirm Remediation
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setShowRemediateForm(false);
+                          setRemediateFormData({ assigned_to: '', target_date: '', notes: '' });
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Session Progress */}
             <Card>

@@ -101,6 +101,11 @@ export const commentSchema = Joi.object({
   author: Joi.string().min(1).max(100).required()
 });
 
+export const deleteCommentParamsSchema = Joi.object({
+  id: Joi.number().integer().min(1).required(),
+  commentId: Joi.number().integer().min(1).required()
+});
+
 export const escalationSchema = Joi.object({
   vulnerability_id: Joi.number().integer().required(),
   escalation_level: Joi.number().integer().min(1).max(5).required(),

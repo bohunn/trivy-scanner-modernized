@@ -7,7 +7,8 @@ import {
   vulnerabilityListSchema,
   idParamSchema,
   updateStatusSchema,
-  commentSchema
+  commentSchema,
+  deleteCommentParamsSchema
 } from '../middleware/validation';
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
 
@@ -71,6 +72,22 @@ router.post('/:id/comments',
 
     const commentId = await db.addComment(commentData);
     res.status(201).json({ id: commentId, message: 'Comment added successfully' });
+  })
+);
+
+router.delete('/:id/comments/:commentId',
+  validateParams(deleteCommentParamsSchema),
+  asyncHandler(async (req: any, res: any) => {
+    const vulnerabilityId = parseInt(req.params.id);
+    const commentId = parseInt(req.params.commentId);
+
+    const success = await db.deleteComment(commentId, vulnerabilityId);
+
+    if (!success) {
+      throw new NotFoundError('Comment not found');
+    }
+
+    res.json({ message: 'Comment deleted successfully' });
   })
 );
 

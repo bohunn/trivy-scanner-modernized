@@ -344,6 +344,15 @@ export class ApiDatabase {
     return result.rows[0].id;
   }
 
+  async deleteComment(commentId: number, vulnerabilityId: number): Promise<boolean> {
+    const result = await this.query(`
+      DELETE FROM comments
+      WHERE id = $1 AND vulnerability_id = $2
+    `, [commentId, vulnerabilityId]);
+
+    return result.rowCount !== null && result.rowCount > 0;
+  }
+
   async getVulnerabilityTriageInfo(vulnerabilityId: number): Promise<any> {
     const result = await this.query(`
       SELECT

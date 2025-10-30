@@ -74,6 +74,10 @@ class ApiService {
     await this.api.post(`/vulnerabilities/${id}/comments`, comment);
   }
 
+  async deleteComment(vulnerabilityId: number, commentId: number): Promise<void> {
+    await this.api.delete(`/vulnerabilities/${vulnerabilityId}/comments/${commentId}`);
+  }
+
   // Escalations
   async getEscalations(): Promise<(Escalation & { vulnerability: Vulnerability })[]> {
     const response = await this.api.get('/escalations');
