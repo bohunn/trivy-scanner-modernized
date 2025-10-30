@@ -19,10 +19,14 @@ export const validateQuery = (schema: Joi.ObjectSchema) => {
       value.status = [value.status];
     }
 
-    // Clear existing properties and copy validated values
-    // This works with read-only getters in Express
-    Object.keys(req.query).forEach(key => delete req.query[key]);
-    Object.assign(req.query, value);
+    // Replace req.query property entirely using defineProperty
+    // This is necessary because Object.assign converts arrays back to strings
+    Object.defineProperty(req, 'query', {
+      value: value,
+      writable: true,
+      enumerable: true,
+      configurable: true
+    });
     next();
   };
 };
@@ -36,9 +40,8 @@ export const validateBody = (schema: Joi.ObjectSchema) => {
         details: error.details.map(detail => detail.message)
       });
     }
-    // Clear existing properties and copy validated values
-    Object.keys(req.body).forEach(key => delete req.body[key]);
-    Object.assign(req.body, value);
+    // Replace req.body entirely with validated value
+    req.body = value;
     next();
   };
 };
@@ -52,9 +55,8 @@ export const validateParams = (schema: Joi.ObjectSchema) => {
         details: error.details.map(detail => detail.message)
       });
     }
-    // Clear existing properties and copy validated values
-    Object.keys(req.params).forEach(key => delete req.params[key]);
-    Object.assign(req.params, value);
+    // Replace req.params entirely with validated value
+    req.params = value;
     next();
   };
 };
