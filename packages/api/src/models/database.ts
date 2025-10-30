@@ -1,4 +1,5 @@
 import { Pool, PoolClient } from 'pg';
+import logger from '../utils/logger';
 import {
   Vulnerability,
   Workload,
@@ -259,7 +260,7 @@ export class ApiDatabase {
           AND status IN ('planned', 'in_progress')
         `, [row.vulnerability_id]);
       } catch (error) {
-        console.error(`Failed to add comment for auto-resolved vulnerability ${row.vulnerability_id}:`, error);
+        logger.error(`Failed to add comment for auto-resolved vulnerability ${row.vulnerability_id}:`, error);
       }
     }
 
@@ -316,7 +317,7 @@ export class ApiDatabase {
         `Re-opened: Vulnerability reappeared in scan #${scanId} after being auto-resolved`
       ]);
     } catch (error) {
-      console.error(`Failed to add comment for re-opened vulnerability ${vulnerabilityId}:`, error);
+      logger.error(`Failed to add comment for re-opened vulnerability ${vulnerabilityId}:`, error);
     }
 
     return true;
@@ -2051,7 +2052,7 @@ export class ApiDatabase {
       const avgDays = result.rows[0]?.avg_days;
       return avgDays ? Math.round(parseFloat(avgDays) * 10) / 10 : 0; // Round to 1 decimal
     } catch (error) {
-      console.error('Error calculating avg resolution time:', error);
+      logger.error('Error calculating avg resolution time:', error);
       return 0;
     }
   }
@@ -2076,7 +2077,7 @@ export class ApiDatabase {
       const avgDays = result.rows[0]?.avg_days;
       return avgDays ? Math.round(parseFloat(avgDays) * 10) / 10 : 0; // Round to 1 decimal
     } catch (error) {
-      console.error('Error calculating avg triage time:', error);
+      logger.error('Error calculating avg triage time:', error);
       return 0;
     }
   }
@@ -2104,7 +2105,7 @@ export class ApiDatabase {
       const rate = result.rows[0]?.escalation_rate;
       return rate ? Math.round(parseFloat(rate) * 10) / 10 : 0; // Round to 1 decimal
     } catch (error) {
-      console.error('Error calculating escalation rate:', error);
+      logger.error('Error calculating escalation rate:', error);
       return 0;
     }
   }

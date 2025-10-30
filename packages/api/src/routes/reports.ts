@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ApiDatabase } from '../models/database';
 import { validateQuery } from '../middleware/validation';
 import { asyncHandler } from '../middleware/errorHandler';
+import logger from '../utils/logger';
 import Joi from 'joi';
 
 const router = Router();
@@ -62,7 +63,7 @@ router.get('/vulnerabilities',
         processedNamespaces = namespaces.split(',').map(ns => ns.trim()).filter(ns => ns.length > 0);
       }
     }
-    console.log('DEBUG: namespaces parameter:', namespaces, 'processed:', processedNamespaces);
+    logger.debug('Namespaces parameter:', { raw: namespaces, processed: processedNamespaces });
 
     // Fix date handling - ensure end_date includes the entire day
     let startDateObj = start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);

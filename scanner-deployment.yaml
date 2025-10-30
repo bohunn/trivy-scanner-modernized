@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trivy-scanner
+  labels:
+    app: trivy-scanner
+    app.kubernetes.io/name: trivy-scanner
+    app.kubernetes.io/component: scanner
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: trivy-scanner
+  template:
+    metadata:
+      labels:
+        app: trivy-scanner
+    spec:
+      serviceAccountName: trivy-scanner
+      containers:
+        # The OAuth2 Proxy
+        - name: oauth-proxy
+          image: registry.redhat.io/openshift4/ose-oauth-proxy:v4.13.0
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8090
+              name: proxy
+          args:
+            - "-provider=openshift"
+            - "-cookie-secret=dGhhdHNzb3NlY3JldA=="
+            - "-openshift-service-account=trivy-scanner"
+            - "-http-address=:8090"
+            - "-https-address="
+            - "-upstream=http://127.0.0.1:3000"
+            - "-redeem-url=https://oauth-openshift.openshift-authentication.svc.cluster.local/oauth/token"
+            - "-openshift-ca=/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt"
+        - name: scanner
+          image: ghcr.io/aquasecurity/trivy-scanner-modernized-scanner:latest
+          env:
+            - name: HTTPS_PROXY
+              value: http://proxy.tgcorp.ch:8080
+            - name: NO_PROXY
+              value: localhost,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: trivy-app-secret
+                  key: DATABASE_URL
+            - name: API_ENABLED
+              value: "true"
+            - name: API_URL
+              value: "http://trivy-api:3001"
+            - name: TRIVY
+              value: "/usr/local/bin/trivy"
+            - name: NODE_ENV
+              value: "production"
+            - name: SCAN_INTERVAL
+              value: "3600000"
+            - name: SCANNER_CONFIG_PATH
+              value: "/app/config/config.yaml"
+            - name: REGISTRY_AUTH_PATH
+              value: "/app/secrets/registry-auth"
+          volumeMounts:
+            - name: trivy-cache
+              mountPath: /tmp/trivy
+            - name: scanner-config
+              mountPath: /app/config
+            - name: registry-auth
+              mountPath: /app/secrets/registry-auth
+              readOnly: true
+            - name: cache
+              mountPath: /.docker
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "2000m"
+      volumes:
+        - name: trivy-cache
+          emptyDir: { }
+        - name: scanner-config
+          configMap:
+            name: trivy-scanner-config
+        - name: registry-auth
+          secret:
+            secretName: trivy-registry-auth
+        - name: cache
+          emptyDir:
+            sizeLimit: 1Mi
+            medium: Memory

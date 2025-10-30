@@ -46,14 +46,14 @@ spec:
             path: /health
             port: 3001
           initialDelaySeconds: 30
-          periodSeconds: 10
+          periodSeconds: 60  # Reduced from 10s to 60s
           timeoutSeconds: 5
         readinessProbe:
           httpGet:
             path: /health
             port: 3001
           initialDelaySeconds: 10
-          periodSeconds: 5
+          periodSeconds: 30  # Reduced from 5s to 30s
           timeoutSeconds: 3
         volumeMounts:
         - name: api-init-sql

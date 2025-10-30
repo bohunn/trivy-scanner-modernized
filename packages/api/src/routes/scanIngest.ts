@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ApiDatabase } from '../models/database';
 import { validateBody } from '../middleware/validation';
 import { asyncHandler } from '../middleware/errorHandler';
+import logger from '../utils/logger';
 import Joi from 'joi';
 
 const router = Router();
@@ -187,7 +188,7 @@ router.post('/ingest',
         );
 
         if (autoResolvedCount > 0) {
-          console.log(`Auto-resolved ${autoResolvedCount} vulnerabilities for workload ${workload.name} (ID: ${workloadId})`);
+          logger.info(`Auto-resolved ${autoResolvedCount} vulnerabilities for workload ${workload.name} (ID: ${workloadId})`);
         }
       }
 
