@@ -10,8 +10,10 @@ export const validateQuery = (schema: Joi.ObjectSchema) => {
         details: error.details.map(detail => detail.message)
       });
     }
-    // IMPORTANT: Assign the transformed/validated values back to req.query
-    req.query = value;
+    // Clear existing properties and copy validated values
+    // This works with read-only getters in Express
+    Object.keys(req.query).forEach(key => delete req.query[key]);
+    Object.assign(req.query, value);
     next();
   };
 };
@@ -25,8 +27,9 @@ export const validateBody = (schema: Joi.ObjectSchema) => {
         details: error.details.map(detail => detail.message)
       });
     }
-    // Assign the transformed/validated values back to req.body
-    req.body = value;
+    // Clear existing properties and copy validated values
+    Object.keys(req.body).forEach(key => delete req.body[key]);
+    Object.assign(req.body, value);
     next();
   };
 };
@@ -40,8 +43,9 @@ export const validateParams = (schema: Joi.ObjectSchema) => {
         details: error.details.map(detail => detail.message)
       });
     }
-    // Assign the transformed/validated values back to req.params
-    req.params = value;
+    // Clear existing properties and copy validated values
+    Object.keys(req.params).forEach(key => delete req.params[key]);
+    Object.assign(req.params, value);
     next();
   };
 };
