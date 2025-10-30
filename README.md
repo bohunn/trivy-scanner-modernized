@@ -345,6 +345,9 @@ Please report security vulnerabilities to [security@company.com](mailto:security
 - [Scanner Service Documentation](packages/scanner/README.md)
 - [API Service Documentation](packages/api/README.md)
 - [Dashboard Documentation](packages/dashboard/README.md)
+- [Triage Workflow](docs/TRIAGE_WORKFLOW.md) - Complete triage process and decision flows
+- [Usability Improvements](docs/USABILITY_IMPROVEMENTS.md) - UX enhancements and keyboard shortcuts
+- [Feature Roadmap](docs/FEATURE_ROADMAP.md) - Planned features and development timeline
 - [Integration Guide](INTEGRATION.md)
 - [Deployment Guide](docs/deployment.md)
 - [API Reference](docs/api-reference.md)
