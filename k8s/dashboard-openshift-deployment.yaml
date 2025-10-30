@@ -25,6 +25,25 @@ spec:
         runAsUser: 1001
         runAsGroup: 1001
         fsGroup: 1001
+      initContainers:
+      - name: nginx-temp-setup
+        image: busybox:1.36
+        command: ['sh', '-c']
+        args:
+          - |
+            mkdir -p /tmp/nginx/client_temp
+            mkdir -p /tmp/nginx/proxy_temp
+            mkdir -p /tmp/nginx/fastcgi_temp
+            mkdir -p /tmp/nginx/uwsgi_temp
+            mkdir -p /tmp/nginx/scgi_temp
+            chown -R 1001:1001 /tmp/nginx
+            chmod -R 755 /tmp/nginx
+        volumeMounts:
+        - name: nginx-temp
+          mountPath: /tmp/nginx
+        securityContext:
+          runAsNonRoot: false
+          runAsUser: 0  # Need root to set ownership
       containers:
       - name: dashboard
         image: bohunn/trivy-scanner-modernized-dashboard:sha-abb479f

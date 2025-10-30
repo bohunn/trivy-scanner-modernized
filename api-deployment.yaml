@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trivy-api
+  labels:
+    app: trivy-api
+    app.kubernetes.io/name: trivy-api
+    app.kubernetes.io/component: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: trivy-api
+  template:
+    metadata:
+      labels:
+        app: trivy-api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/aquasecurity/trivy-scanner-modernized-api:latest
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: trivy-app-secret
+                  key: DATABASE_URL
+            - name: PORT
+              value: "3001"
+            - name: NODE_ENV
+              value: "production"
+            - name: TEAMS_WEBHOOK_URL
+              value: ""
+            - name: DASHBOARD_URL
+              value: "http://trivy-dashboard"
+          ports:
+            - containerPort: 3001
+              name: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3001
+            initialDelaySeconds: 30
+            periodSeconds: 60  # Reduced from 10s to 60s
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3001
+            initialDelaySeconds: 10
+            periodSeconds: 30  # Reduced from 5s to 30s
+            timeoutSeconds: 3
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          volumeMounts:
+            - mountPath: /database/init.sql
+              subPath: init.sql
+              name: init-sql
+      volumes:
+        - name: init-sql
+          configMap:
+            name: sql-init-script
