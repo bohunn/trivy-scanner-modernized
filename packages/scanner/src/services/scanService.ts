@@ -317,11 +317,19 @@ export class ScanService {
       })
     );
 
+    // Strip 'id' fields before sending to API (API expects data without database IDs)
+    const { id: _scanId, ...scanWithoutId } = scan;
+    const workloadsWithoutIds = workloadsWithVulns.map(({ id: _wId, vulnerabilities, ...workload }) => ({
+      ...workload,
+      vulnerabilities: vulnerabilities.map(({ id: _vId, ...vuln }) => vuln)
+    }));
+    const instancesWithoutIds = vulnerabilityInstances.map(({ id: _iId, ...instance }) => instance);
+
     // Send to API
     const result = await this.apiClient.sendScanData(
-      scan,
-      workloadsWithVulns,
-      vulnerabilityInstances
+      scanWithoutId,
+      workloadsWithoutIds,
+      instancesWithoutIds
     );
 
     if (result) {
