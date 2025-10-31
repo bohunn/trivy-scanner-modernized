@@ -4,8 +4,6 @@ import {
   BarChart3,
   AlertTriangle,
   Users,
-  FileText,
-  Settings,
   Home
 } from 'lucide-react';
 import { cn } from '../utils';
@@ -20,8 +18,6 @@ const navigation = [
   { name: 'Escalations', href: '/escalations', icon: AlertTriangle },
   { name: 'Triage', href: '/triage', icon: Users },
   { name: 'Reports', href: '/reports', icon: BarChart3 },
-  { name: 'Scans', href: '/scans', icon: FileText },
-  { name: 'Settings', href: '/settings', icon: Settings },
 ];
 
 export function Layout({ children }: LayoutProps) {

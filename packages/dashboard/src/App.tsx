@@ -29,8 +29,6 @@ function App() {
             <Route path="/escalations" element={<Escalations />} />
             <Route path="/triage" element={<Triage />} />
             <Route path="/reports" element={<Reports />} />
-            <Route path="/scans" element={<div>Scans (Coming Soon)</div>} />
-            <Route path="/settings" element={<div>Settings (Coming Soon)</div>} />
           </Routes>
         </Layout>
       </Router>
