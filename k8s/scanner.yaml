@@ -39,7 +39,9 @@ spec:
         - name: NODE_ENV
           value: "production"
         - name: SCAN_INTERVAL
-          value: "3600000"
+          value: "600000"
+        - name: SCHEDULE
+          value: "*/10 * * * *"
         - name: SCANNER_CONFIG_PATH
           value: "/app/config/config.yaml"
         - name: REGISTRY_AUTH_PATH

@@ -121,15 +121,32 @@ export class ScanService {
 
     const workloadId = await this.database.createWorkload(workload);
 
+    // Track vulnerability IDs found in this scan for this workload
+    const currentVulnerabilityIds: number[] = [];
+
     // Process vulnerabilities
     if (resource.Results) {
       for (const result of resource.Results) {
         if (result.Vulnerabilities) {
           for (const vuln of result.Vulnerabilities) {
-            await this.processVulnerability(scanId, workloadId, result.Class, result.Type, vuln);
+            const vulnerabilityId = await this.processVulnerability(scanId, workloadId, result.Class, result.Type, vuln);
+            if (vulnerabilityId) {
+              currentVulnerabilityIds.push(vulnerabilityId);
+            }
           }
         }
       }
+    }
+
+    // Auto-resolve vulnerabilities that are no longer present in this scan
+    const autoResolvedCount = await this.database.autoResolveVulnerabilities(
+      workloadId,
+      scanId,
+      currentVulnerabilityIds
+    );
+
+    if (autoResolvedCount > 0) {
+      logger.info(`Auto-resolved ${autoResolvedCount} vulnerabilities for workload ${resource.Name} (ID: ${workloadId})`);
     }
   }
 
@@ -139,7 +156,7 @@ export class ScanService {
     vulnClass: string,
     vulnType: string,
     trivyVuln: any
-  ): Promise<void> {
+  ): Promise<number | null> {
     const now = new Date();
     const vulnerability = this.createVulnerabilityFromTrivy(trivyVuln, vulnClass, vulnType, now);
     const vulnerabilityId = await this.database.upsertVulnerability(vulnerability);
@@ -154,6 +171,8 @@ export class ScanService {
     };
 
     await this.database.createVulnerabilityInstance(instance);
+
+    return vulnerabilityId;
   }
 
   // Exposed for testing - transforms Trivy vulnerability to internal format

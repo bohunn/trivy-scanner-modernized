@@ -198,4 +198,31 @@ export class Database {
     `, [scanId]);
     return result.rows;
   }
+
+  /**
+   * Auto-resolve vulnerability instances that are no longer present in the latest scan for a workload
+   * @param workloadId - The workload to check
+   * @param scanId - The current scan ID
+   * @param currentVulnerabilityIds - Array of vulnerability IDs found in the current scan
+   * @returns Number of vulnerability instances auto-resolved
+   */
+  async autoResolveVulnerabilities(
+    workloadId: number,
+    scanId: number,
+    currentVulnerabilityIds: number[]
+  ): Promise<number> {
+    // Find all open vulnerability instances for this workload that are NOT in the current scan
+    const result = await this.query(`
+      UPDATE vulnerability_instances
+      SET
+        status = 'resolved',
+        resolved_at = NOW()
+      WHERE workload_id = $1
+        AND status = 'open'
+        AND ($2::integer[] IS NULL OR vulnerability_id != ALL($2::integer[]))
+      RETURNING id, vulnerability_id
+    `, [workloadId, currentVulnerabilityIds.length > 0 ? currentVulnerabilityIds : null]);
+
+    return result.rowCount || 0;
+  }
 }
