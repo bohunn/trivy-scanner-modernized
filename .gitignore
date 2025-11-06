@@ -106,9 +106,16 @@ scanner.logs
 sbom-*.zip
 *.zip
 
-# Temporary SQL migrations
+# Temporary SQL migrations (but keep the main ones!)
 database/migrations/*_local.sql
 database/migrations/999_*.sql
+database/migrations/*_v2.sql
+database/migrations/*_v3.sql
+database/migrations/*_safe.sql
+!database/migrations/001_enhanced_triage.sql
+!database/migrations/002_workload_deduplication.sql
+!database/migrations/003_auto_resolution_tracking.sql
+!database/migrations/004_remediations.sql
 
 # CSV files
 *.csv
