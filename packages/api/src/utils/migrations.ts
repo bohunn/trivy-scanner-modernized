@@ -10,7 +10,7 @@ export class MigrationService {
 
     const pool = new Pool({
       connectionString,
-      connectionTimeout: 5000
+      connectionTimeoutMillis: 5000
     });
 
     try {
