@@ -1,0 +1,35 @@
+# Development Scanner Configuration
+# This config is for local Docker development only
+
+namespaces:
+  default:
+    enabled: true
+    excludeImages: []
+    includeImages: []
+
+  # Add more namespaces as needed for testing
+  test-namespace:
+    enabled: false
+    excludeImages: []
+    includeImages: []
+
+# Scanner settings
+scanner:
+  # Scan interval in milliseconds (5 minutes for dev)
+  interval: 300000
+  # Cron schedule (every 5 minutes)
+  schedule: "*/5 * * * *"
+  # Trivy settings
+  trivyOptions:
+    severity: "CRITICAL,HIGH,MEDIUM,LOW"
+    ignoreUnfixed: false
+    timeout: "5m"
+
+# Development settings
+development:
+  # Enable verbose logging
+  verbose: true
+  # Skip certain checks in development
+  skipValidation: false
+  # Mock mode - set to true to skip actual scanning
+  mockMode: false

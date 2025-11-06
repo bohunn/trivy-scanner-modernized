@@ -1,0 +1,130 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: trivy-postgres-dev
+    environment:
+      POSTGRES_DB: trivy_scanner
+      POSTGRES_USER: trivy
+      POSTGRES_PASSWORD: trivy_dev_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./database/migrations:/docker-entrypoint-initdb.d/migrations:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trivy -d trivy_scanner"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - trivy-network-dev
+
+  api:
+    build:
+      context: .
+      dockerfile: ./docker/api/Dockerfile.dev
+    container_name: trivy-api-dev
+    environment:
+      - DATABASE_URL=postgresql://trivy:trivy_dev_pass@postgres:5432/trivy_scanner
+      - PORT=3001
+      - NODE_ENV=development
+      - TEAMS_WEBHOOK_URL=${TEAMS_WEBHOOK_URL:-}
+      - DASHBOARD_URL=http://localhost:3000
+    ports:
+      - "3001:3001"
+      - "9229:9229"  # Node.js debug port
+    volumes:
+      # Mount source code for hot reloading
+      - ./packages/api/src:/app/packages/api/src:ro
+      - ./packages/api/package.json:/app/packages/api/package.json:ro
+      - ./database:/app/database:ro
+      - ./docker/postgres:/app/docker/postgres:ro
+      # Exclude node_modules
+      - api_node_modules:/app/node_modules
+      - api_package_node_modules:/app/packages/api/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - trivy-network-dev
+    restart: unless-stopped
+    command: npm run dev:api
+
+  scanner:
+    build:
+      context: .
+      dockerfile: ./docker/scanner/Dockerfile.dev
+    container_name: trivy-scanner-dev
+    environment:
+      - DATABASE_URL=postgresql://trivy:trivy_dev_pass@postgres:5432/trivy_scanner
+      - API_ENABLED=true
+      - API_URL=http://api:3001
+      - TRIVY=/usr/local/bin/trivy
+      - NODE_ENV=development
+      - SCAN_INTERVAL=300000  # 5 minutes for dev
+      - SCHEDULE=*/5 * * * *  # Every 5 minutes
+    volumes:
+      # Mount source code for hot reloading
+      - ./packages/scanner/src:/app/packages/scanner/src:ro
+      - ./packages/scanner/package.json:/app/packages/scanner/package.json:ro
+      - ./config:/app/config:ro
+      - trivy_cache_dev:/tmp/trivy
+      # Exclude node_modules
+      - scanner_node_modules:/app/node_modules
+      - scanner_package_node_modules:/app/packages/scanner/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks:
+      - trivy-network-dev
+    restart: unless-stopped
+    command: npm run dev:scanner
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: ./docker/dashboard/Dockerfile.dev
+    container_name: trivy-dashboard-dev
+    environment:
+      - VITE_API_BASE_URL=http://localhost:3001
+      - NODE_ENV=development
+    ports:
+      - "3000:3000"  # Vite dev server port
+    volumes:
+      # Mount source code for hot reloading
+      - ./packages/dashboard:/app/packages/dashboard:ro
+      # Exclude node_modules and dist
+      - dashboard_node_modules:/app/node_modules
+      - dashboard_package_node_modules:/app/packages/dashboard/node_modules
+      - /app/packages/dashboard/dist
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - trivy-network-dev
+    restart: unless-stopped
+    command: npm run dev:dashboard
+
+volumes:
+  postgres_data_dev:
+  trivy_cache_dev:
+  api_node_modules:
+  api_package_node_modules:
+  scanner_node_modules:
+  scanner_package_node_modules:
+  dashboard_node_modules:
+  dashboard_package_node_modules:
+
+networks:
+  trivy-network-dev:
+    driver: bridge
