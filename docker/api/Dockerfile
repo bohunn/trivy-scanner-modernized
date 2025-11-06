@@ -27,6 +27,8 @@ RUN adduser -S trivy -u 1001
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/packages/api/dist ./packages/api/dist
 COPY packages/api/package.json ./packages/api/
+COPY database/ ./database/
+COPY docker/postgres/init.sql ./docker/postgres/
 
 USER trivy
 

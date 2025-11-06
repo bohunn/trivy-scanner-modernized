@@ -13,7 +13,14 @@ export class MigrationService {
       logger.info('Starting database initialization...');
 
       // Read the init.sql file
-      const initSqlPath = path.join(process.cwd(), '../../database/init.sql');
+      const initSqlPath = path.join(process.cwd(), 'docker/postgres/init.sql');
+
+      if (!fs.existsSync(initSqlPath)) {
+        logger.error(`Init SQL file not found at: ${initSqlPath}`);
+        logger.info('Skipping database initialization - assuming database is already set up');
+        return;
+      }
+
       const initSql = fs.readFileSync(initSqlPath, 'utf8');
 
       // Execute the init.sql file
