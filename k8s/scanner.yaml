@@ -22,7 +22,7 @@ spec:
       serviceAccountName: trivy-scanner
       containers:
       - name: scanner
-        image: bohunn/trivy-scanner-modernized-scanner:sha-b08ff21
+        image: bohunn/trivy-scanner-modernized-scanner:sha-0f9c99b
         imagePullPolicy: Always
         env:
         - name: DATABASE_URL

@@ -503,6 +503,7 @@ export class ApiDatabase {
 
     // Build severity and status maps
     const severityMap: Record<string, number> = {};
+    const activeSeverityMap: Record<string, number> = {}; // Only non-resolved vulnerabilities
     const statusMap: Record<string, number> = {};
 
     for (const row of metricsResult.rows) {
@@ -510,18 +511,26 @@ export class ApiDatabase {
       const status = row.status;
       const count = parseInt(row.count);
 
+      // Count all vulnerabilities by severity (for total)
       severityMap[severity] = (severityMap[severity] || 0) + count;
+
+      // Only count active (non-resolved) vulnerabilities for severity breakdown
+      if (status !== 'resolved') {
+        activeSeverityMap[severity] = (activeSeverityMap[severity] || 0) + count;
+      }
+
       statusMap[status] = (statusMap[status] || 0) + count;
     }
 
     return {
       total_vulnerabilities: Object.values(severityMap).reduce((sum: number, count: any) => sum + count, 0) as number,
+      total_active_vulnerabilities: Object.values(activeSeverityMap).reduce((sum: number, count: any) => sum + count, 0) as number,
       by_severity: {
-        CRITICAL: severityMap.CRITICAL || 0,
-        HIGH: severityMap.HIGH || 0,
-        MEDIUM: severityMap.MEDIUM || 0,
-        LOW: severityMap.LOW || 0,
-        UNKNOWN: severityMap.UNKNOWN || 0
+        CRITICAL: activeSeverityMap.CRITICAL || 0,  // Only active vulnerabilities
+        HIGH: activeSeverityMap.HIGH || 0,         // Only active vulnerabilities
+        MEDIUM: activeSeverityMap.MEDIUM || 0,     // Only active vulnerabilities
+        LOW: activeSeverityMap.LOW || 0,           // Only active vulnerabilities
+        UNKNOWN: activeSeverityMap.UNKNOWN || 0    // Only active vulnerabilities
       },
       by_status: {
         open: statusMap.open || 0,
@@ -1986,9 +1995,10 @@ export class ApiDatabase {
       WITH namespace_stats AS (
         SELECT
           w.namespace,
-          COUNT(DISTINCT v.id) as total_vulnerabilities,
-          COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' THEN v.id END) as critical_count,
-          COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' THEN v.id END) as high_count,
+          COUNT(DISTINCT CASE WHEN vi.status != 'resolved' THEN v.id END) as total_vulnerabilities,
+          COUNT(DISTINCT CASE WHEN vi.status = 'resolved' THEN v.id END) as resolved_vulnerabilities,
+          COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' AND vi.status != 'resolved' THEN v.id END) as critical_count,
+          COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' AND vi.status != 'resolved' THEN v.id END) as high_count,
           COUNT(DISTINCT w.id) as total_workloads,
           COUNT(DISTINCT s.id) as total_scans,
           MAX(s.started_at) as last_scan_date

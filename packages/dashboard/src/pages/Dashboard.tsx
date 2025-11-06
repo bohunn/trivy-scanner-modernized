@@ -72,8 +72,11 @@ export function Dashboard() {
           <CardContent className="p-6">
             <div className="flex items-center">
               <div className="flex-1">
-                <p className="text-sm font-medium text-gray-600">Total Vulnerabilities</p>
-                <p className="text-2xl font-bold text-gray-900">{metrics?.total_vulnerabilities || 0}</p>
+                <p className="text-sm font-medium text-gray-600">Active Vulnerabilities</p>
+                <p className="text-2xl font-bold text-gray-900">{metrics?.total_active_vulnerabilities || metrics?.by_status.open || 0}</p>
+                <p className="text-xs text-gray-500">
+                  {metrics?.by_status.resolved || 0} resolved
+                </p>
               </div>
               <Shield className="h-8 w-8 text-blue-500" />
             </div>

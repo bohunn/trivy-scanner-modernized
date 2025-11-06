@@ -431,9 +431,15 @@ export function Reports() {
                   <CardContent>
                     <div className="space-y-2">
                       <div className="flex justify-between">
-                        <span>Vulnerabilities</span>
+                        <span>Active Vulnerabilities</span>
                         <span className="font-semibold">{ns.total_vulnerabilities}</span>
                       </div>
+                      {ns.resolved_vulnerabilities > 0 && (
+                        <div className="flex justify-between">
+                          <span>Resolved</span>
+                          <span className="font-semibold text-green-600">{ns.resolved_vulnerabilities}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between">
                         <span>Critical</span>
                         <span className="font-semibold text-red-600">{ns.critical_count}</span>

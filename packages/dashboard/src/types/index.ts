@@ -74,6 +74,7 @@ export interface PaginatedResponse<T> {
 
 export interface DashboardMetrics {
   total_vulnerabilities: number;
+  total_active_vulnerabilities?: number;  // New field for active vulnerabilities only
   by_severity: {
     CRITICAL: number;
     HIGH: number;

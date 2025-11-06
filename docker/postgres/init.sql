@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS workloads (
     name VARCHAR(255) NOT NULL,
     kind VARCHAR(100) NOT NULL,
     image_name VARCHAR(500),
+    image_tag VARCHAR(255),
     image_created TIMESTAMP WITH TIME ZONE,
     base_image_created TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -58,22 +59,26 @@ CREATE TABLE IF NOT EXISTS vulnerability_instances (
     scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
     status VARCHAR(50) DEFAULT 'open',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    resolved_at TIMESTAMP WITH TIME ZONE,
+    resolution_type VARCHAR(20),
+    resolution_reason TEXT,
+    resolved_by_scan_id INTEGER REFERENCES scans(id),
     UNIQUE(vulnerability_id, workload_id)
 );
 
 -- Comments table - stores triage comments and notes
 CREATE TABLE IF NOT EXISTS comments (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id SERIAL PRIMARY KEY,
     vulnerability_id INTEGER NOT NULL REFERENCES vulnerabilities(id) ON DELETE CASCADE,
     author VARCHAR(255) NOT NULL,
-    content TEXT NOT NULL,
+    comment TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Escalations table - tracks escalated vulnerabilities
 CREATE TABLE IF NOT EXISTS escalations (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id SERIAL PRIMARY KEY,
     vulnerability_id INTEGER NOT NULL REFERENCES vulnerabilities(id) ON DELETE CASCADE,
     escalated_by VARCHAR(255) NOT NULL,
     escalated_to VARCHAR(255) NOT NULL,
@@ -105,6 +110,8 @@ CREATE INDEX IF NOT EXISTS idx_vulnerability_instances_vulnerability_id ON vulne
 CREATE INDEX IF NOT EXISTS idx_vulnerability_instances_workload_id ON vulnerability_instances(workload_id);
 CREATE INDEX IF NOT EXISTS idx_vulnerability_instances_scan_id ON vulnerability_instances(scan_id);
 CREATE INDEX IF NOT EXISTS idx_vulnerability_instances_status ON vulnerability_instances(status);
+CREATE INDEX IF NOT EXISTS idx_instances_resolved_at ON vulnerability_instances(resolved_at);
+CREATE INDEX IF NOT EXISTS idx_instances_resolution_type ON vulnerability_instances(resolution_type);
 
 CREATE INDEX IF NOT EXISTS idx_comments_vulnerability_id ON comments(vulnerability_id);
 CREATE INDEX IF NOT EXISTS idx_comments_created_at ON comments(created_at);
@@ -132,3 +139,58 @@ CREATE TRIGGER update_comments_updated_at BEFORE UPDATE ON comments
 
 CREATE TRIGGER update_escalations_updated_at BEFORE UPDATE ON escalations
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- Triage sessions tracking
+CREATE TABLE IF NOT EXISTS triage_sessions (
+    id SERIAL PRIMARY KEY,
+    session_date DATE NOT NULL,
+    attendees TEXT[],
+    status VARCHAR(20) DEFAULT 'active',
+    notes TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Triage decisions per vulnerability
+CREATE TABLE IF NOT EXISTS triage_decisions (
+    id SERIAL PRIMARY KEY,
+    session_id INTEGER REFERENCES triage_sessions(id) ON DELETE CASCADE,
+    vulnerability_id INTEGER REFERENCES vulnerabilities(id),
+    decision VARCHAR(50),
+    assigned_to VARCHAR(100),
+    target_date DATE,
+    notes TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Configuration and notifications
+CREATE TABLE IF NOT EXISTS notification_settings (
+    id SERIAL PRIMARY KEY,
+    setting_name VARCHAR(100) UNIQUE NOT NULL,
+    setting_value JSONB NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Additional indexes
+CREATE INDEX IF NOT EXISTS idx_triage_sessions_date ON triage_sessions(session_date);
+CREATE INDEX IF NOT EXISTS idx_triage_sessions_status ON triage_sessions(status);
+CREATE INDEX IF NOT EXISTS idx_triage_decisions_session ON triage_decisions(session_id);
+CREATE INDEX IF NOT EXISTS idx_triage_decisions_vuln ON triage_decisions(vulnerability_id);
+CREATE INDEX IF NOT EXISTS idx_triage_decisions_decision ON triage_decisions(decision);
+
+-- Insert default notification settings
+INSERT INTO notification_settings (setting_name, setting_value)
+VALUES
+('teams_webhook_url', '""'::jsonb),
+('escalation_rules', '[
+  {
+    "name": "Critical vulnerabilities older than 7 days",
+    "condition": {"severity": "CRITICAL", "age_days": 7},
+    "escalation_level": 1
+  },
+  {
+    "name": "High vulnerabilities older than 30 days",
+    "condition": {"severity": "HIGH", "age_days": 30},
+    "escalation_level": 1
+  }
+]'::jsonb)
+ON CONFLICT (setting_name) DO NOTHING;

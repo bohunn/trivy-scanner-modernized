@@ -61,6 +61,8 @@ services:
       - DASHBOARD_URL=http://localhost:3000
     ports:
       - "3001:3001"
+    volumes:
+      - ./database:/database
     depends_on:
       postgres:
         condition: service_healthy
@@ -81,7 +83,7 @@ services:
       dockerfile: ./docker/dashboard/Dockerfile
     container_name: trivy-dashboard
     ports:
-      - "3000:80"
+      - "3000:8080"
     depends_on:
       api:
         condition: service_healthy
