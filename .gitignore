@@ -109,3 +109,6 @@ sbom-*.zip
 # Temporary SQL migrations
 database/migrations/*_local.sql
 database/migrations/999_*.sql
+
+# CSV files
+*.csv

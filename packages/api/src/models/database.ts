@@ -501,9 +501,8 @@ export class ApiDatabase {
       `)
     ]);
 
-    // Build severity and status maps
     const severityMap: Record<string, number> = {};
-    const activeSeverityMap: Record<string, number> = {}; // Only non-resolved vulnerabilities
+    const activeSeverityMap: Record<string, number> = {};
     const statusMap: Record<string, number> = {};
 
     for (const row of metricsResult.rows) {
@@ -511,10 +510,8 @@ export class ApiDatabase {
       const status = row.status;
       const count = parseInt(row.count);
 
-      // Count all vulnerabilities by severity (for total)
       severityMap[severity] = (severityMap[severity] || 0) + count;
 
-      // Only count active (non-resolved) vulnerabilities for severity breakdown
       if (status !== 'resolved') {
         activeSeverityMap[severity] = (activeSeverityMap[severity] || 0) + count;
       }
@@ -526,11 +523,11 @@ export class ApiDatabase {
       total_vulnerabilities: Object.values(severityMap).reduce((sum: number, count: any) => sum + count, 0) as number,
       total_active_vulnerabilities: Object.values(activeSeverityMap).reduce((sum: number, count: any) => sum + count, 0) as number,
       by_severity: {
-        CRITICAL: activeSeverityMap.CRITICAL || 0,  // Only active vulnerabilities
-        HIGH: activeSeverityMap.HIGH || 0,         // Only active vulnerabilities
-        MEDIUM: activeSeverityMap.MEDIUM || 0,     // Only active vulnerabilities
-        LOW: activeSeverityMap.LOW || 0,           // Only active vulnerabilities
-        UNKNOWN: activeSeverityMap.UNKNOWN || 0    // Only active vulnerabilities
+        CRITICAL: activeSeverityMap.CRITICAL || 0,
+        HIGH: activeSeverityMap.HIGH || 0,
+        MEDIUM: activeSeverityMap.MEDIUM || 0,
+        LOW: activeSeverityMap.LOW || 0,
+        UNKNOWN: activeSeverityMap.UNKNOWN || 0
       },
       by_status: {
         open: statusMap.open || 0,
