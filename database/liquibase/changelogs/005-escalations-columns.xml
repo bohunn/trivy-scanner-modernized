@@ -15,9 +15,9 @@
         <comment>Add missing priority and due_date columns to escalations table</comment>
 
         <sqlFile
-            path="../../migrations/005_add_escalations_priority.sql"
+            path="../migrations/005_add_escalations_priority.sql"
             relativeToChangelogFile="true"
-            splitStatements="true"
+            splitStatements="false"
             stripComments="false"/>
 
         <rollback>

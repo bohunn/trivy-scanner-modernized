@@ -15,7 +15,7 @@
         <comment>Enhanced Triage System - adds support for three-phase triage workflow with preparation phase</comment>
 
         <sqlFile
-            path="../../migrations/001_enhanced_triage.sql"
+            path="../migrations/001_enhanced_triage.sql"
             relativeToChangelogFile="true"
             splitStatements="true"
             stripComments="false"/>

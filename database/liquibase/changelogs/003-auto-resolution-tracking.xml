@@ -15,7 +15,7 @@
         <comment>Auto-Resolution Tracking - enables automatic detection and tracking of vulnerabilities that are resolved between scans</comment>
 
         <sqlFile
-            path="../../migrations/003_auto_resolution_tracking.sql"
+            path="../migrations/003_auto_resolution_tracking.sql"
             relativeToChangelogFile="true"
             splitStatements="true"
             stripComments="false"/>

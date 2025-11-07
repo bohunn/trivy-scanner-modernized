@@ -19,7 +19,8 @@ spec:
     spec:
       initContainers:
       - name: liquibase-migrations
-        image: bohunn/trivy-scanner-modernized-liquibase:latest
+        image: bohunn/trivy-scanner-modernized-liquibase:test
+        imagePullPolicy: Always  # Pull from Docker Hub for testing
         env:
         - name: DB_URL
           valueFrom:
@@ -31,15 +32,15 @@ spec:
         - name: DB_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: trivy-db-secret
+              name: trivy-postgres-secret
               key: POSTGRES_PASSWORD
         resources:
           requests:
-            memory: "128Mi"
-            cpu: "50m"
-          limits:
             memory: "256Mi"
-            cpu: "200m"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
       containers:
       - name: api
         image: bohunn/trivy-scanner-modernized-api:sha-0b50fac

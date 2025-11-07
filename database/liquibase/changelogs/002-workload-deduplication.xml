@@ -15,7 +15,7 @@
         <comment>Workload Deduplication - adds proper deduplication for workloads by natural key</comment>
 
         <sqlFile
-            path="../../migrations/002_workload_deduplication.sql"
+            path="../migrations/002_workload_deduplication.sql"
             relativeToChangelogFile="true"
             splitStatements="true"
             stripComments="false"/>

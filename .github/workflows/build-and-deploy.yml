@@ -73,7 +73,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
       matrix:
-        service: [scanner, api, dashboard]
+        service: [scanner, api, dashboard, liquibase]
       fail-fast: false
 
     steps:
@@ -132,6 +132,7 @@ jobs:
         echo "- \`${{ env.IMAGE_NAME }}-scanner:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
         echo "- \`${{ env.IMAGE_NAME }}-api:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
         echo "- \`${{ env.IMAGE_NAME }}-dashboard:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
+        echo "- \`${{ env.IMAGE_NAME }}-liquibase:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "**Quick Deploy:**" >> $GITHUB_STEP_SUMMARY
         echo "\`\`\`bash" >> $GITHUB_STEP_SUMMARY

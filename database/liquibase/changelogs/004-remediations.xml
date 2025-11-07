@@ -15,7 +15,7 @@
         <comment>Remediations Tracking - creates separate remediations table to track remediation lifecycle</comment>
 
         <sqlFile
-            path="../../migrations/004_remediations.sql"
+            path="../migrations/004_remediations.sql"
             relativeToChangelogFile="true"
             splitStatements="true"
             stripComments="false"/>
