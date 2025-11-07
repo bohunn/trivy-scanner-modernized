@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+    Master Changelog for Trivy Scanner Database Migrations
+
+    This file orchestrates all database schema changes in order.
+    Each migration is idempotent and checks if changes are needed before executing.
+
+    Liquibase handles both:
+    - Fresh installations: Runs all changelogs from 000 onwards
+    - Existing databases: Runs only what hasn't been applied yet
+    -->
+
+    <!-- Migration 000: Initial Schema (base tables) -->
+    <include file="changelogs/000-initial-schema.xml" relativeToChangelogFile="true"/>
+
+    <!-- Migration 001: Enhanced Triage System -->
+    <include file="changelogs/001-enhanced-triage.xml" relativeToChangelogFile="true"/>
+
+    <!-- Migration 002: Workload Deduplication -->
+    <include file="changelogs/002-workload-deduplication.xml" relativeToChangelogFile="true"/>
+
+    <!-- Migration 003: Auto-Resolution Tracking -->
+    <include file="changelogs/003-auto-resolution-tracking.xml" relativeToChangelogFile="true"/>
+
+    <!-- Migration 004: Remediations Tracking -->
+    <include file="changelogs/004-remediations.xml" relativeToChangelogFile="true"/>
+
+    <!-- Migration 005: Escalations Priority and Due Date -->
+    <include file="changelogs/005-escalations-columns.xml" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>

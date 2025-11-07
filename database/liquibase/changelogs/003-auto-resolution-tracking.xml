@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="003-auto-resolution-tracking" author="trivy-scanner">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="vulnerability_instances" columnName="resolution_type"/>
+            </not>
+        </preConditions>
+
+        <comment>Auto-Resolution Tracking - enables automatic detection and tracking of vulnerabilities that are resolved between scans</comment>
+
+        <sqlFile
+            path="../../migrations/003_auto_resolution_tracking.sql"
+            relativeToChangelogFile="true"
+            splitStatements="true"
+            stripComments="false"/>
+
+        <rollback>
+            <sql>
+                ALTER TABLE vulnerability_instances DROP COLUMN IF EXISTS resolution_type CASCADE;
+                ALTER TABLE vulnerability_instances DROP COLUMN IF EXISTS resolution_reason CASCADE;
+                ALTER TABLE vulnerability_instances DROP COLUMN IF EXISTS resolved_by_scan_id CASCADE;
+                DROP INDEX IF EXISTS idx_instances_resolved_at;
+                DROP INDEX IF EXISTS idx_instances_resolution_type;
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="005-escalations-priority" author="trivy-scanner">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="escalations" columnName="priority"/>
+            </not>
+        </preConditions>
+
+        <comment>Add missing priority and due_date columns to escalations table</comment>
+
+        <sqlFile
+            path="../../migrations/005_add_escalations_priority.sql"
+            relativeToChangelogFile="true"
+            splitStatements="true"
+            stripComments="false"/>
+
+        <rollback>
+            <sql>
+                DROP INDEX IF EXISTS idx_escalations_due_date;
+                DROP INDEX IF EXISTS idx_escalations_priority;
+                ALTER TABLE escalations DROP COLUMN IF EXISTS due_date CASCADE;
+                ALTER TABLE escalations DROP COLUMN IF EXISTS priority CASCADE;
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>
