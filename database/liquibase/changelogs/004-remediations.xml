@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="004-remediations" author="trivy-scanner">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="remediations"/>
+            </not>
+        </preConditions>
+
+        <comment>Remediations Tracking - creates separate remediations table to track remediation lifecycle</comment>
+
+        <sqlFile
+            path="../migrations/004_remediations.sql"
+            relativeToChangelogFile="true"
+            splitStatements="true"
+            stripComments="false"/>
+
+        <rollback>
+            <sql>
+                DROP TRIGGER IF EXISTS trigger_remediations_updated_at ON remediations;
+                DROP FUNCTION IF EXISTS update_remediations_updated_at();
+                DROP TABLE IF EXISTS remediations CASCADE;
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+    Initial Schema Migration
+    Creates base tables for Trivy Scanner database
+
+    This migration is idempotent - if tables already exist, it will be marked as run
+    without executing the SQL.
+    -->
+
+    <changeSet id="000-initial-schema" author="trivy-scanner">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="scans"/>
+            </not>
+        </preConditions>
+
+        <comment>Create initial database schema for Trivy Scanner</comment>
+
+        <sqlFile
+            path="../init.sql"
+            relativeToChangelogFile="true"
+            splitStatements="true"
+            stripComments="false"/>
+
+        <rollback>
+            <comment>Rollback not supported for initial schema - would drop all tables</comment>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

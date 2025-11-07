@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="002-workload-deduplication" author="trivy-scanner">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workloads" columnName="last_scan_id"/>
+            </not>
+        </preConditions>
+
+        <comment>Workload Deduplication - adds proper deduplication for workloads by natural key</comment>
+
+        <sqlFile
+            path="../migrations/002_workload_deduplication.sql"
+            relativeToChangelogFile="true"
+            splitStatements="true"
+            stripComments="false"/>
+
+        <rollback>
+            <sql>
+                ALTER TABLE workloads DROP COLUMN IF EXISTS last_scan_id CASCADE;
+                ALTER TABLE workloads DROP COLUMN IF EXISTS created_at CASCADE;
+                ALTER TABLE workloads DROP COLUMN IF EXISTS updated_at CASCADE;
+                DROP INDEX IF EXISTS idx_workloads_natural_key;
+                DROP TRIGGER IF EXISTS update_workloads_updated_at ON workloads;
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>
