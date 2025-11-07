@@ -10,8 +10,8 @@ const db = new ApiDatabase();
 
 // Validation schemas
 const reportQuerySchema = Joi.object({
-  start_date: Joi.date().optional(),
-  end_date: Joi.date().optional(),
+  start_date: Joi.string().optional(),
+  end_date: Joi.string().optional(),
   namespace: Joi.string().optional(),
   namespaces: Joi.alternatives().try(
     Joi.array().items(Joi.string()),
