@@ -118,9 +118,8 @@ CREATE INDEX IF NOT EXISTS idx_comments_created_at ON comments(created_at);
 
 CREATE INDEX IF NOT EXISTS idx_escalations_vulnerability_id ON escalations(vulnerability_id);
 CREATE INDEX IF NOT EXISTS idx_escalations_status ON escalations(status);
-CREATE INDEX IF NOT EXISTS idx_escalations_due_date ON escalations(due_date);
 
--- Create priority index only if the column exists
+-- Create indexes only if the columns exist
 DO $$
 BEGIN
     IF EXISTS (
@@ -130,6 +129,15 @@ BEGIN
         AND column_name = 'priority'
     ) THEN
         CREATE INDEX IF NOT EXISTS idx_escalations_priority ON escalations(priority);
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'escalations'
+        AND column_name = 'due_date'
+    ) THEN
+        CREATE INDEX IF NOT EXISTS idx_escalations_due_date ON escalations(due_date);
     END IF;
 END $$;
 
