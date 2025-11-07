@@ -17,7 +17,10 @@ const reportQuerySchema = Joi.object({
     Joi.array().items(Joi.string()),
     Joi.string()
   ).optional(),
-  severity: Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')).optional(),
+  severity: Joi.alternatives().try(
+    Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')),
+    Joi.string()
+  ).optional(),
   format: Joi.string().valid('json', 'csv', 'pdf').default('json')
 });
 
@@ -65,7 +68,17 @@ router.get('/vulnerabilities',
     }
     logger.debug('Namespaces parameter:', { raw: namespaces, processed: processedNamespaces });
 
-    // Fix date handling - ensure end_date includes the entire day
+    // Ensure severity is properly formatted as array
+    let processedSeverities = undefined;
+    if (severity) {
+      if (Array.isArray(severity)) {
+        processedSeverities = severity;
+      } else if (typeof severity === 'string') {
+        processedSeverities = severity.split(',').map(s => s.trim()).filter(s => s.length > 0);
+      }
+    }
+    logger.debug('Severity parameter:', { raw: severity, processed: processedSeverities });
+
     let startDateObj = start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     let endDateObj = end_date ? new Date(end_date) : new Date();
 
@@ -79,7 +92,7 @@ router.get('/vulnerabilities',
       endDate: endDateObj,
       namespace,
       namespaces: processedNamespaces,
-      severities: severity
+      severities: processedSeverities
     });
 
     if (format === 'csv') {
