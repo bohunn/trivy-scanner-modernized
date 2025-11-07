@@ -118,8 +118,20 @@ CREATE INDEX IF NOT EXISTS idx_comments_created_at ON comments(created_at);
 
 CREATE INDEX IF NOT EXISTS idx_escalations_vulnerability_id ON escalations(vulnerability_id);
 CREATE INDEX IF NOT EXISTS idx_escalations_status ON escalations(status);
-CREATE INDEX IF NOT EXISTS idx_escalations_priority ON escalations(priority);
 CREATE INDEX IF NOT EXISTS idx_escalations_due_date ON escalations(due_date);
+
+-- Create priority index only if the column exists
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'escalations'
+        AND column_name = 'priority'
+    ) THEN
+        CREATE INDEX IF NOT EXISTS idx_escalations_priority ON escalations(priority);
+    END IF;
+END $$;
 
 -- Create a function to automatically update the updated_at timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()
