@@ -1739,7 +1739,7 @@ export class ApiDatabase {
     conditions.push(`vi.status = 'open'`);
 
     const result = await this.query(`
-      SELECT DISTINCT
+      SELECT
         v.id,
         v.cve_id,
         v.package_name,
@@ -1749,17 +1749,15 @@ export class ApiDatabase {
         v.description,
         v.first_detected,
         v.last_seen,
-        vi.status,
-        w.namespace,
-        w.name as workload_name,
-        w.kind as workload_kind,
-        w.image_name,
-        w.image_tag,
-        COUNT(vi.id) OVER (PARTITION BY v.id, w.id) as total_instances
+        MIN(vi.status) as status,
+        STRING_AGG(DISTINCT w.namespace, ', ' ORDER BY w.namespace) as namespaces,
+        COUNT(DISTINCT (w.namespace, w.name, w.kind)) as affected_workloads,
+        STRING_AGG(DISTINCT w.image_name, ', ' ORDER BY w.image_name) as image_names
       FROM vulnerabilities v
       JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
       JOIN workloads w ON vi.workload_id = w.id
       WHERE ${conditions.join(' AND ')}
+      GROUP BY v.id, v.cve_id, v.package_name, v.package_version, v.severity, v.title, v.description, v.first_detected, v.last_seen
       ORDER BY v.severity DESC, v.first_detected DESC
     `, params);
 
