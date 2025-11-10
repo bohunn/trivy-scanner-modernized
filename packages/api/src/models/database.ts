@@ -1735,6 +1735,9 @@ export class ApiDatabase {
       paramIndex++;
     }
 
+    // Exclude resolved vulnerabilities
+    conditions.push(`vi.status = 'open'`);
+
     const result = await this.query(`
       SELECT DISTINCT
         v.id,
