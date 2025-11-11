@@ -59,7 +59,6 @@ export class LocalScanService {
 
   private async scanDockerImage(image: string): Promise<TrivyResource> {
     const imageName = image.split('/').pop()?.split(':')[0] || image;
-    const imageTag = image.split(':')[1] || 'latest';
 
     const resource: TrivyResource = {
       Kind: 'Container',
