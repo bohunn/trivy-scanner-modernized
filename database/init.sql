@@ -10,7 +10,9 @@ CREATE TABLE scans (
     started_at TIMESTAMP DEFAULT NOW(),
     completed_at TIMESTAMP,
     trivy_version VARCHAR(50),
-    scan_config JSONB
+    scan_config JSONB,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Core vulnerability tracking
@@ -158,3 +160,28 @@ CREATE TRIGGER trigger_update_vulnerability_last_seen
     AFTER INSERT ON vulnerability_instances
     FOR EACH ROW
     EXECUTE FUNCTION update_vulnerability_last_seen();
+
+-- Create a function to automatically update updated_at timestamp
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Triggers to automatically update updated_at on various tables
+CREATE TRIGGER update_scans_updated_at BEFORE UPDATE ON scans
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_workloads_updated_at BEFORE UPDATE ON workloads
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_vulnerabilities_updated_at BEFORE UPDATE ON vulnerabilities
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_comments_updated_at BEFORE UPDATE ON comments
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_escalations_updated_at BEFORE UPDATE ON escalations
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

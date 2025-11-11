@@ -34,4 +34,7 @@
     <!-- Migration 005: Escalations Priority and Due Date -->
     <include file="changelogs/005-escalations-columns.xml" relativeToChangelogFile="true"/>
 
+    <!-- Migration 006: Add updated_at column to scans table -->
+    <include file="changelogs/006-add-scans-updated-at.xml" relativeToChangelogFile="true"/>
+
 </databaseChangeLog>
