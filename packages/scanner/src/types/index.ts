@@ -69,6 +69,7 @@ export interface TrivyMetadata {
 }
 
 export interface TrivyVulnResult {
+  Target?: string;
   Class: string;
   Type: string;
   Vulnerabilities?: TrivyVulnerability[];

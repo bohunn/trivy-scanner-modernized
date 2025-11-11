@@ -2,7 +2,7 @@ import { TrivyService } from './trivyService';
 import { Database } from '../models/database';
 import { ApiClient } from './apiClient';
 import { ConfigService } from './configService';
-import { ScanConfig, TrivyResult, TrivyResource, Vulnerability, Workload, VulnerabilityInstance } from '../types';
+import { Scan, ScanConfig, TrivyResult, TrivyResource, Vulnerability, Workload, VulnerabilityInstance } from '../types';
 import logger from '../utils/logger';
 
 export class ScanService {
@@ -336,12 +336,15 @@ export class ScanService {
       })
     );
 
-    // Strip 'id' fields before sending to API (API expects data without database IDs)
-    const { id: _scanId, ...scanWithoutId } = scan;
-    const workloadsWithoutIds = workloadsWithVulns.map(({ id: _wId, vulnerabilities, ...workload }) => ({
-      ...workload,
-      vulnerabilities: vulnerabilities.map(({ id: _vId, ...vuln }) => vuln)
-    }));
+    // Strip database-specific fields before sending to API (API expects data without these fields)
+    const { id: _scanId, updated_at: _updatedAt, ...scanWithoutId } = scan as Scan & { updated_at?: Date };
+    const workloadsWithoutIds = workloadsWithVulns.map((w) => {
+      const { id: _wId, last_scan_id: _lastScanId, updated_at: _wUpdatedAt, vulnerabilities, ...workload } = w as typeof w & { last_scan_id?: number; updated_at?: Date };
+      return {
+        ...workload,
+        vulnerabilities: vulnerabilities.map(({ id: _vId, ...vuln }) => vuln)
+      };
+    });
     // Explicitly select only the fields that the API expects for vulnerability_instances
     // This ensures we don't send database-specific fields like 'id', 'resolution_type', etc.
     const instancesWithoutIds = vulnerabilityInstances.map(vi => ({
