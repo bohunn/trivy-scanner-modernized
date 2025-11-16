@@ -1,4 +1,5 @@
 import { ScanService } from '../services/scanService';
+import { TrivyResource } from '../types';
 
 // Only mock external dependencies, not our business logic
 jest.mock('../services/trivyService');
