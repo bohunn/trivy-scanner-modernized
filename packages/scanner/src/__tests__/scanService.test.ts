@@ -121,12 +121,6 @@ describe('ScanService - Business Logic', () => {
 
 declare module '../services/scanService' {
   interface ScanService {
-    createVulnerabilityFromTrivy(
-      trivyVuln: TrivyVulnerability,
-      vulnClass: string,
-      vulnType: string,
-      timestamp: Date
-    ): Omit<Vulnerability, 'id'>;
 
     createWorkloadFromResource(
       resource: TrivyResource,

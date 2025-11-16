@@ -4,7 +4,7 @@ jest.mock('../../utils/logger', () => ({
   info: jest.fn(),
   debug: jest.fn(),
   warn: jest.fn(),
-  error: jest.fn()
+  error: jest.fn(),
 }));
 
 describe('API Integration Logic', () => {
@@ -66,7 +66,7 @@ describe('API Integration Logic', () => {
         status: 'completed' as const,
         started_at: new Date('2023-01-15T10:00:00Z'),
         completed_at: new Date('2023-01-15T10:30:00Z'),
-        trivy_version: '0.35.0'
+        trivy_version: '0.35.0',
       };
 
       const mockWorkloads = [
@@ -83,10 +83,10 @@ describe('API Integration Logic', () => {
               severity: 'HIGH' as const,
               scanner_type: 'trivy',
               first_detected: new Date('2023-01-15T10:05:00Z'),
-              last_seen: new Date('2023-01-15T10:05:00Z')
-            }
-          ]
-        }
+              last_seen: new Date('2023-01-15T10:05:00Z'),
+            },
+          ],
+        },
       ];
 
       const mockInstances = [
@@ -95,13 +95,13 @@ describe('API Integration Logic', () => {
           workload_id: 1,
           scan_id: 1,
           status: 'open' as const,
-          created_at: new Date('2023-01-15T10:05:00Z')
-        }
+          created_at: new Date('2023-01-15T10:05:00Z'),
+        },
       ];
 
       // Mock the axios call to capture the payload
       const mockPost = jest.fn().mockResolvedValue({
-        data: { scanId: 123, vulnerabilities: 1, workloads: 1, criticalVulns: 0 }
+        data: { scanId: 123, vulnerabilities: 1, workloads: 1, criticalVulns: 0 },
       });
       apiClient['client'].post = mockPost;
 
@@ -110,7 +110,7 @@ describe('API Integration Logic', () => {
       expect(mockPost).toHaveBeenCalledWith('/scans/ingest', {
         scan: mockScan,
         workloads: mockWorkloads,
-        vulnerability_instances: mockInstances
+        vulnerability_instances: mockInstances,
       });
     });
 
@@ -124,7 +124,7 @@ describe('API Integration Logic', () => {
           scanner_type: 'trivy',
           first_detected: new Date(),
           last_seen: new Date(),
-          workload_count: 3
+          workload_count: 3,
         },
         {
           id: 2,
@@ -134,7 +134,7 @@ describe('API Integration Logic', () => {
           scanner_type: 'trivy',
           first_detected: new Date(),
           last_seen: new Date(),
-          workload_count: 1
+          workload_count: 1,
         },
         {
           id: 3,
@@ -144,8 +144,8 @@ describe('API Integration Logic', () => {
           scanner_type: 'trivy',
           first_detected: new Date(),
           last_seen: new Date(),
-          workload_count: 2
-        }
+          workload_count: 2,
+        },
       ];
 
       const mockPost = jest.fn().mockResolvedValue({ data: {} });
@@ -155,8 +155,12 @@ describe('API Integration Logic', () => {
 
       // Should only notify for CRITICAL and HIGH vulnerabilities (2 calls)
       expect(mockPost).toHaveBeenCalledTimes(2);
-      expect(mockPost).toHaveBeenCalledWith('/teams/notify/vulnerability/1', { affected_workloads: 3 });
-      expect(mockPost).toHaveBeenCalledWith('/teams/notify/vulnerability/3', { affected_workloads: 2 });
+      expect(mockPost).toHaveBeenCalledWith('/teams/notify/vulnerability/1', {
+        affected_workloads: 3,
+      });
+      expect(mockPost).toHaveBeenCalledWith('/teams/notify/vulnerability/3', {
+        affected_workloads: 2,
+      });
     });
 
     it('should skip notifications when API is disabled', async () => {
@@ -175,8 +179,7 @@ describe('API Integration Logic', () => {
 
   describe('error handling', () => {
     it('should handle API errors gracefully', async () => {
-      const mockPost = jest.fn().mockRejectedValue(new Error('Network error'));
-      apiClient['client'].post = mockPost;
+      apiClient['client'].post = jest.fn().mockRejectedValue(new Error('Network error'));
 
       await expect(
         apiClient.sendScanData(
@@ -208,7 +211,7 @@ describe('API Integration Logic', () => {
           scanner_type: 'trivy',
           first_detected: new Date(),
           last_seen: new Date(),
-          workload_count: 1
+          workload_count: 1,
         },
         {
           id: 2,
@@ -218,8 +221,8 @@ describe('API Integration Logic', () => {
           scanner_type: 'trivy',
           first_detected: new Date(),
           last_seen: new Date(),
-          workload_count: 1
-        }
+          workload_count: 1,
+        },
       ];
 
       // Should not throw error, should continue processing

@@ -7,6 +7,7 @@ import {
   ScanConfig,
   TrivyResource,
   TrivyResult,
+  Vulnerability,
   VulnerabilityInstance,
   Workload,
 } from '../types';
@@ -201,7 +202,61 @@ export class ScanService {
     return vulnerabilityId;
   }
 
-  // Exposed for testing - creates workload from Trivy resource
+  createVulnerabilityFromTrivy(
+    trivyVuln: any,
+    vulnClass: string,
+    vulnType: string,
+    timestamp: Date
+  ) : Omit<Vulnerability, 'id'> {
+
+    // Validate required fields
+    if (!trivyVuln.VulnerabilityID || typeof trivyVuln.VulnerabilityID !== 'string') {
+      throw new Error('Missing required field: VulnerabilityID');
+    }
+    if (!trivyVuln.PkgName || typeof trivyVuln.PkgName !== 'string') {
+      throw new Error('Missing required field: PkgName');
+    }
+    if (!trivyVuln.Severity || typeof trivyVuln.Severity !== 'string') {
+      throw new Error('Missing required field: Severity');
+    }
+
+    // Sanitize input data
+    const sanitizeString = (str: string | undefined): string | undefined => {
+      if (!str) return undefined;
+      return str
+        .replace(/<[^?]*>/g, '') // Remove HTML tags
+        .replace(/[\x00-\x1F\x7F]/g, '') // Remove control characters
+        .replace(/\n+/g, '') // Replace newlines with spaces
+        .trim()
+    };
+
+    // Parse date safely
+    const parseDate = (dateStr: string | undefined): Date | undefined => {
+      if (!dateStr) return undefined;
+      try {
+        const date = new Date(dateStr);
+        return isNaN(date.getTime()) ? undefined : date;
+      } catch {
+        return undefined;
+      }
+    };
+
+    return {
+      cve_id: trivyVuln.VulnerabilityID,
+      package_name: sanitizeString(trivyVuln.PkgName)!,
+      package_version: trivyVuln.InstalledVersion,
+      severity: trivyVuln.Severity as any,
+      title: sanitizeString(trivyVuln.Title),
+      description: sanitizeString(trivyVuln.Description),
+      primary_url: trivyVuln.PrimaryUrl,
+      published_date: parseDate(trivyVuln.PublishedDate),
+      fixed_version: trivyVuln.FixedVersion,
+      scanner_type: `${vulnClass}/${vulnType}`,
+      first_detected: timestamp,
+      last_seen: timestamp
+    };
+  }
+
   createWorkloadFromResource(
     resource: TrivyResource,
     scanId: number,
