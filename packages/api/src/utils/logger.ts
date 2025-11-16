@@ -11,12 +11,9 @@ const logger = winston.createLogger({
   transports: [
     // Always add console transport for Docker containers
     new winston.transports.Console({
-      format: winston.format.combine(
-        winston.format.colorize(),
-        winston.format.simple()
-      )
-    })
-  ]
+      format: winston.format.combine(winston.format.colorize(), winston.format.simple()),
+    }),
+  ],
 });
 
 // Add file transports only if logs directory is writable
@@ -29,16 +26,23 @@ try {
   }
 
   // Add file transports if logs directory is accessible
-  logger.add(new winston.transports.File({
-    filename: `${logsDir}/error.log`,
-    level: 'error'
-  }));
-  logger.add(new winston.transports.File({
-    filename: `${logsDir}/combined.log`
-  }));
+  logger.add(
+    new winston.transports.File({
+      filename: `${logsDir}/error.log`,
+      level: 'error',
+    })
+  );
+  logger.add(
+    new winston.transports.File({
+      filename: `${logsDir}/combined.log`,
+    })
+  );
 } catch (error) {
   // If logs directory can't be created, just use console logging
-  logger.warn('Could not create logs directory, using console logging only:', error instanceof Error ? error.message : String(error));
+  logger.warn(
+    'Could not create logs directory, using console logging only:',
+    error instanceof Error ? error.message : String(error)
+  );
 }
 
 export default logger;

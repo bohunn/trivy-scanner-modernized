@@ -1,5 +1,5 @@
 import axios, { AxiosInstance } from 'axios';
-import { Vulnerability, Scan, Workload, VulnerabilityInstance } from '../types';
+import { Scan, Vulnerability, VulnerabilityInstance, Workload } from '../types';
 import logger from '../utils/logger';
 
 export interface ApiScanResult {
@@ -22,8 +22,8 @@ export class ApiClient {
       timeout: 30000,
       headers: {
         'Content-Type': 'application/json',
-        'User-Agent': 'trivy-scanner/1.0.0'
-      }
+        'User-Agent': 'trivy-scanner/1.0.0',
+      },
     });
 
     if (this.isEnabled) {
@@ -49,7 +49,7 @@ export class ApiClient {
       const payload = {
         scan,
         workloads,
-        vulnerability_instances: vulnerabilityInstances
+        vulnerability_instances: vulnerabilityInstances,
       };
 
       const response = await this.client.post('/scans/ingest', payload);
@@ -57,18 +57,17 @@ export class ApiClient {
       logger.info('Successfully sent scan data to API service', {
         scanId: response.data.scanId,
         vulnerabilities: response.data.vulnerabilities,
-        workloads: response.data.workloads
+        workloads: response.data.workloads,
       });
 
       return response.data;
-
     } catch (error) {
       if (axios.isAxiosError(error)) {
         logger.error('Failed to send scan data to API service:', {
           status: error.response?.status,
           statusText: error.response?.statusText,
           data: error.response?.data,
-          message: error.message
+          message: error.message,
         });
       } else {
         logger.error('Unexpected error sending scan data to API service:', error);
@@ -85,8 +84,8 @@ export class ApiClient {
       return;
     }
 
-    const criticalAndHigh = vulnerabilities.filter(v =>
-      v.severity === 'CRITICAL' || v.severity === 'HIGH'
+    const criticalAndHigh = vulnerabilities.filter(
+      v => v.severity === 'CRITICAL' || v.severity === 'HIGH'
     );
 
     if (criticalAndHigh.length === 0) {
@@ -94,12 +93,14 @@ export class ApiClient {
     }
 
     try {
-      logger.info(`Sending high-severity vulnerability notifications for ${criticalAndHigh.length} vulnerabilities`);
+      logger.info(
+        `Sending high-severity vulnerability notifications for ${criticalAndHigh.length} vulnerabilities`
+      );
 
       for (const vuln of criticalAndHigh) {
         try {
           await this.client.post(`/teams/notify/vulnerability/${vuln.id}`, {
-            affected_workloads: vuln.workload_count
+            affected_workloads: vuln.workload_count,
           });
 
           logger.debug(`Sent Teams notification for vulnerability ${vuln.cve_id}`);
@@ -107,22 +108,8 @@ export class ApiClient {
           logger.warn(`Failed to send Teams notification for vulnerability ${vuln.cve_id}:`, error);
         }
       }
-
     } catch (error) {
       logger.error('Error sending high-severity vulnerability notifications:', error);
-    }
-  }
-
-  async healthCheck(): Promise<boolean> {
-    if (!this.isEnabled) {
-      return false;
-    }
-
-    try {
-      const response = await this.client.get('/health');
-      return response.status === 200;
-    } catch {
-      return false;
     }
   }
 }

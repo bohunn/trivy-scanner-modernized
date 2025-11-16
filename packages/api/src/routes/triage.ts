@@ -4,7 +4,7 @@ import {
   validateParams,
   validateBody,
   validateQuery,
-  idParamSchema
+  idParamSchema,
 } from '../middleware/validation';
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
 import Joi from 'joi';
@@ -15,7 +15,7 @@ const db = new ApiDatabase();
 // Validation schemas
 const triageReportQuerySchema = Joi.object({
   days: Joi.number().integer().min(1).max(90).default(7),
-  namespace: Joi.string().optional()
+  namespace: Joi.string().optional(),
 });
 
 export const triageSessionSchema = Joi.object({
@@ -24,7 +24,7 @@ export const triageSessionSchema = Joi.object({
   attendees: Joi.array().items(Joi.string()).optional(),
   notes: Joi.string().allow('').optional(),
   prep_lead: Joi.string().allow('').optional(),
-  prep_notes: Joi.string().allow('').optional()
+  prep_notes: Joi.string().allow('').optional(),
 });
 
 const triageDecisionSchema = Joi.object({
@@ -33,17 +33,21 @@ const triageDecisionSchema = Joi.object({
   decision: Joi.string().valid('accept_risk', 'escalate', 'remediate', 'false_positive').required(),
   assigned_to: Joi.string().allow('').max(100).optional(),
   target_date: Joi.date().optional(),
-  notes: Joi.string().allow('').optional()
+  notes: Joi.string().allow('').optional(),
 });
 
 export const triagePreparationSchema = Joi.object({
   session_id: Joi.number().integer().required(),
   vulnerability_id: Joi.number().integer().required(),
-  prep_status: Joi.string().valid('pending', 'reviewed', 'flagged', 'bulk_candidate', 'needs_discussion').optional(),
+  prep_status: Joi.string()
+    .valid('pending', 'reviewed', 'flagged', 'bulk_candidate', 'needs_discussion')
+    .optional(),
   prep_notes: Joi.string().allow('').optional(),
-  preliminary_decision: Joi.string().valid('accept_risk', 'escalate', 'remediate', 'false_positive').optional(),
+  preliminary_decision: Joi.string()
+    .valid('accept_risk', 'escalate', 'remediate', 'false_positive')
+    .optional(),
   priority_flag: Joi.string().valid('low', 'medium', 'high', 'critical').optional(),
-  prep_by: Joi.string().required()
+  prep_by: Joi.string().required(),
 });
 
 export const triageBulkPlanSchema = Joi.object({
@@ -54,18 +58,19 @@ export const triageBulkPlanSchema = Joi.object({
     severity: Joi.array().items(Joi.string()).optional(),
     namespace: Joi.array().items(Joi.string()).optional(),
     scanner_type: Joi.array().items(Joi.string()).optional(),
-    package_name: Joi.array().items(Joi.string()).optional()
+    package_name: Joi.array().items(Joi.string()).optional(),
   }).required(),
   action: Joi.string().valid('accept_risk', 'escalate', 'remediate', 'false_positive').required(),
   metadata: Joi.object({
     reason: Joi.string().allow('').optional(),
     assigned_to: Joi.string().allow('').optional(),
-    target_date: Joi.date().optional()
-  }).optional()
+    target_date: Joi.date().optional(),
+  }).optional(),
 });
 
 // Generate triage report data
-router.get('/report',
+router.get(
+  '/report',
   validateQuery(triageReportQuerySchema),
   asyncHandler(async (req: any, res: any) => {
     const days = parseInt(req.query.days as string) || 7;
@@ -77,7 +82,8 @@ router.get('/report',
 );
 
 // Get all triage sessions
-router.get('/sessions',
+router.get(
+  '/sessions',
   asyncHandler(async (req: any, res: any) => {
     const sessions = await db.getTriageSessions();
     res.json(sessions);
@@ -85,7 +91,8 @@ router.get('/sessions',
 );
 
 // Get specific triage session with decisions
-router.get('/sessions/:id',
+router.get(
+  '/sessions/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
@@ -100,7 +107,8 @@ router.get('/sessions/:id',
 );
 
 // Create new triage session
-router.post('/sessions',
+router.post(
+  '/sessions',
   validateBody(triageSessionSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionData = {
@@ -108,7 +116,7 @@ router.post('/sessions',
       attendees: req.body.attendees || [],
       notes: req.body.notes,
       prep_lead: req.body.prep_lead,
-      prep_notes: req.body.prep_notes
+      prep_notes: req.body.prep_notes,
     };
 
     const sessionId = await db.createTriageSession(sessionData);
@@ -117,7 +125,8 @@ router.post('/sessions',
 );
 
 // Update triage session
-router.patch('/sessions/:id',
+router.patch(
+  '/sessions/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
@@ -150,20 +159,22 @@ router.patch('/sessions/:id',
 );
 
 // Complete triage session
-router.post('/sessions/:id/complete',
+router.post(
+  '/sessions/:id/complete',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
     const result = await db.completeTriageSession(sessionId);
     res.json({
       message: 'Triage session completed successfully',
-      ...result
+      ...result,
     });
   })
 );
 
 // Add decision to triage session
-router.post('/decisions',
+router.post(
+  '/decisions',
   validateBody(triageDecisionSchema),
   asyncHandler(async (req: any, res: any) => {
     const decisionData = {
@@ -172,7 +183,7 @@ router.post('/decisions',
       decision: req.body.decision,
       assigned_to: req.body.assigned_to,
       target_date: req.body.target_date,
-      notes: req.body.notes
+      notes: req.body.notes,
     };
 
     const decisionId = await db.createTriageDecision(decisionData);
@@ -181,7 +192,8 @@ router.post('/decisions',
 );
 
 // Preparation phase endpoints
-router.get('/sessions/:id/preparations',
+router.get(
+  '/sessions/:id/preparations',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
@@ -190,7 +202,8 @@ router.get('/sessions/:id/preparations',
   })
 );
 
-router.post('/preparations',
+router.post(
+  '/preparations',
   validateBody(triagePreparationSchema),
   asyncHandler(async (req: any, res: any) => {
     const prepData = {
@@ -200,7 +213,7 @@ router.post('/preparations',
       prep_notes: req.body.prep_notes,
       preliminary_decision: req.body.preliminary_decision,
       priority_flag: req.body.priority_flag || 'medium',
-      prep_by: req.body.prep_by
+      prep_by: req.body.prep_by,
     };
 
     const prepId = await db.createTriagePreparation(prepData);
@@ -208,7 +221,8 @@ router.post('/preparations',
   })
 );
 
-router.patch('/preparations/:id',
+router.patch(
+  '/preparations/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const prepId = parseInt(req.params.id);
@@ -240,7 +254,8 @@ router.patch('/preparations/:id',
   })
 );
 
-router.delete('/preparations/:id',
+router.delete(
+  '/preparations/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const prepId = parseInt(req.params.id);
@@ -255,7 +270,8 @@ router.delete('/preparations/:id',
 );
 
 // Bulk plan endpoints
-router.get('/sessions/:id/bulk-plans',
+router.get(
+  '/sessions/:id/bulk-plans',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
@@ -264,7 +280,8 @@ router.get('/sessions/:id/bulk-plans',
   })
 );
 
-router.post('/bulk-plans',
+router.post(
+  '/bulk-plans',
   validateBody(triageBulkPlanSchema),
   asyncHandler(async (req: any, res: any) => {
     const planData = {
@@ -275,7 +292,7 @@ router.post('/bulk-plans',
       estimated_count: req.body.estimated_count || 0,
       action: req.body.action,
       metadata: req.body.metadata,
-      created_during_prep: true
+      created_during_prep: true,
     };
 
     const planId = await db.createTriageBulkPlan(planData);
@@ -283,7 +300,8 @@ router.post('/bulk-plans',
   })
 );
 
-router.post('/bulk-plans/:id/execute',
+router.post(
+  '/bulk-plans/:id/execute',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const planId = parseInt(req.params.id);
@@ -292,13 +310,14 @@ router.post('/bulk-plans/:id/execute',
     const affectedCount = await db.executeBulkPlan(planId, executedBy);
     res.json({
       message: 'Bulk plan executed successfully',
-      affected_vulnerabilities: affectedCount
+      affected_vulnerabilities: affectedCount,
     });
   })
 );
 
 // Session status updates
-router.patch('/sessions/:id/status',
+router.patch(
+  '/sessions/:id/status',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
@@ -318,7 +337,8 @@ router.patch('/sessions/:id/status',
 );
 
 // Session metrics
-router.get('/sessions/:id/metrics',
+router.get(
+  '/sessions/:id/metrics',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
@@ -328,7 +348,8 @@ router.get('/sessions/:id/metrics',
 );
 
 // Get overdue resolutions
-router.get('/overdue',
+router.get(
+  '/overdue',
   asyncHandler(async (req: any, res: any) => {
     const overdueItems = await db.getOverdueResolutions();
     res.json(overdueItems);
@@ -336,7 +357,8 @@ router.get('/overdue',
 );
 
 // Delete triage session
-router.delete('/sessions/:id',
+router.delete(
+  '/sessions/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
@@ -351,15 +373,21 @@ router.delete('/sessions/:id',
 );
 
 // Remediations endpoints
-router.get('/remediations',
+router.get(
+  '/remediations',
   asyncHandler(async (req: any, res: any) => {
     const { status, assigned_to, overdue } = req.query;
-    const remediations = await db.getRemediations({ status, assigned_to, overdue: overdue === 'true' });
+    const remediations = await db.getRemediations({
+      status,
+      assigned_to,
+      overdue: overdue === 'true',
+    });
     res.json(remediations);
   })
 );
 
-router.get('/remediations/:id',
+router.get(
+  '/remediations/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const remediationId = parseInt(req.params.id);
@@ -373,7 +401,8 @@ router.get('/remediations/:id',
   })
 );
 
-router.patch('/remediations/:id',
+router.patch(
+  '/remediations/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const remediationId = parseInt(req.params.id);

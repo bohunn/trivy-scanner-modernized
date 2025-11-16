@@ -13,38 +13,40 @@ const reportQuerySchema = Joi.object({
   start_date: Joi.string().optional(),
   end_date: Joi.string().optional(),
   namespace: Joi.string().optional(),
-  namespaces: Joi.alternatives().try(
-    Joi.array().items(Joi.string()),
-    Joi.string()
-  ).optional(),
-  severity: Joi.alternatives().try(
-    Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')),
-    Joi.string()
-  ).optional(),
-  format: Joi.string().valid('json', 'csv', 'pdf').default('json')
+  namespaces: Joi.alternatives().try(Joi.array().items(Joi.string()), Joi.string()).optional(),
+  severity: Joi.alternatives()
+    .try(
+      Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')),
+      Joi.string()
+    )
+    .optional(),
+  format: Joi.string().valid('json', 'csv', 'pdf').default('json'),
 });
 
 const trendsQuerySchema = Joi.object({
   days: Joi.number().integer().min(1).max(365).default(30),
   granularity: Joi.string().valid('daily', 'weekly', 'monthly').default('daily'),
-  namespace: Joi.string().optional()
+  namespace: Joi.string().optional(),
 });
 
 const complianceQuerySchema = Joi.object({
   framework: Joi.string().valid('cis', 'nist', 'pci-dss', 'gdpr').optional(),
-  namespace: Joi.string().optional()
+  namespace: Joi.string().optional(),
 });
 
 // Executive summary report
-router.get('/executive-summary',
+router.get(
+  '/executive-summary',
   validateQuery(reportQuerySchema),
   asyncHandler(async (req: any, res: any) => {
     const { start_date, end_date, namespace } = req.query;
 
     const report = await db.getExecutiveSummaryReport({
-      startDate: start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+      startDate: start_date
+        ? new Date(start_date)
+        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
       endDate: end_date ? new Date(end_date) : new Date(),
-      namespace
+      namespace,
     });
 
     res.json(report);
@@ -52,7 +54,8 @@ router.get('/executive-summary',
 );
 
 // Detailed vulnerability report
-router.get('/vulnerabilities',
+router.get(
+  '/vulnerabilities',
   validateQuery(reportQuerySchema),
   asyncHandler(async (req: any, res: any) => {
     const { start_date, end_date, namespace, namespaces, severity, format } = req.query;
@@ -63,7 +66,10 @@ router.get('/vulnerabilities',
       if (Array.isArray(namespaces)) {
         processedNamespaces = namespaces;
       } else if (typeof namespaces === 'string') {
-        processedNamespaces = namespaces.split(',').map(ns => ns.trim()).filter(ns => ns.length > 0);
+        processedNamespaces = namespaces
+          .split(',')
+          .map(ns => ns.trim())
+          .filter(ns => ns.length > 0);
       }
     }
     logger.debug('Namespaces parameter:', { raw: namespaces, processed: processedNamespaces });
@@ -74,12 +80,17 @@ router.get('/vulnerabilities',
       if (Array.isArray(severity)) {
         processedSeverities = severity;
       } else if (typeof severity === 'string') {
-        processedSeverities = severity.split(',').map(s => s.trim()).filter(s => s.length > 0);
+        processedSeverities = severity
+          .split(',')
+          .map(s => s.trim())
+          .filter(s => s.length > 0);
       }
     }
     logger.debug('Severity parameter:', { raw: severity, processed: processedSeverities });
 
-    let startDateObj = start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const startDateObj = start_date
+      ? new Date(start_date)
+      : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     let endDateObj = end_date ? new Date(end_date) : new Date();
 
     // If end_date is just a date string (no time), set it to end of day
@@ -92,7 +103,7 @@ router.get('/vulnerabilities',
       endDate: endDateObj,
       namespace,
       namespaces: processedNamespaces,
-      severities: processedSeverities
+      severities: processedSeverities,
     });
 
     if (format === 'csv') {
@@ -108,7 +119,8 @@ router.get('/vulnerabilities',
 );
 
 // Trends and analytics
-router.get('/trends',
+router.get(
+  '/trends',
   validateQuery(trendsQuerySchema),
   asyncHandler(async (req: any, res: any) => {
     const { days, granularity, namespace } = req.query;
@@ -116,7 +128,7 @@ router.get('/trends',
     const trends = await db.getVulnerabilityTrends({
       days: parseInt(days),
       granularity,
-      namespace
+      namespace,
     });
 
     res.json(trends);
@@ -124,14 +136,15 @@ router.get('/trends',
 );
 
 // Compliance report
-router.get('/compliance',
+router.get(
+  '/compliance',
   validateQuery(complianceQuerySchema),
   asyncHandler(async (req: any, res: any) => {
     const { framework, namespace } = req.query;
 
     const report = await db.getComplianceReport({
       framework,
-      namespace
+      namespace,
     });
 
     res.json(report);
@@ -139,15 +152,18 @@ router.get('/compliance',
 );
 
 // Risk assessment report
-router.get('/risk-assessment',
+router.get(
+  '/risk-assessment',
   validateQuery(reportQuerySchema),
   asyncHandler(async (req: any, res: any) => {
     const { namespace, start_date, end_date } = req.query;
 
     const assessment = await db.getRiskAssessmentReport({
       namespace,
-      startDate: start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-      endDate: end_date ? new Date(end_date) : new Date()
+      startDate: start_date
+        ? new Date(start_date)
+        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+      endDate: end_date ? new Date(end_date) : new Date(),
     });
 
     res.json(assessment);
@@ -155,15 +171,18 @@ router.get('/risk-assessment',
 );
 
 // SLA performance report
-router.get('/sla-performance',
+router.get(
+  '/sla-performance',
   validateQuery(reportQuerySchema),
   asyncHandler(async (req: any, res: any) => {
     const { namespace, start_date, end_date } = req.query;
 
     const slaReport = await db.getSLAPerformanceReport({
       namespace,
-      startDate: start_date ? new Date(start_date) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-      endDate: end_date ? new Date(end_date) : new Date()
+      startDate: start_date
+        ? new Date(start_date)
+        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+      endDate: end_date ? new Date(end_date) : new Date(),
     });
 
     res.json(slaReport);
@@ -171,7 +190,8 @@ router.get('/sla-performance',
 );
 
 // Namespace comparison report
-router.get('/namespace-comparison',
+router.get(
+  '/namespace-comparison',
   asyncHandler(async (req: any, res: any) => {
     const comparison = await db.getNamespaceComparisonReport();
     res.json(comparison);

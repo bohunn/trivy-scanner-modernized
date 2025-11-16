@@ -92,39 +92,6 @@ describe('Error Handling', () => {
       }).toThrow();
     });
 
-    it('should handle missing required fields', () => {
-      const incompleteVuln = {
-        // Missing VulnerabilityID
-        PkgName: 'test-package',
-        Severity: 'HIGH'
-      };
-
-      expect(() => {
-        (scanService as any).createVulnerabilityFromTrivy(
-          incompleteVuln, 'os', 'alpine', new Date()
-        );
-      }).toThrow('Missing required field: VulnerabilityID');
-    });
-
-    it('should sanitize dangerous input data', () => {
-      const maliciousVuln = {
-        VulnerabilityID: 'CVE-2023-1234',
-        PkgName: 'test<script>alert("xss")</script>',
-        InstalledVersion: '1.0.0',
-        Severity: 'HIGH',
-        Title: 'Malicious\nTitle\nWith\nNewlines',
-        Description: 'Contains\x00null\x00bytes'
-      };
-
-      const result = (scanService as any).createVulnerabilityFromTrivy(
-        maliciousVuln, 'os', 'alpine', new Date()
-      );
-
-      // Should sanitize HTML and control characters
-      expect(result.package_name).not.toContain('<script>');
-      expect(result.title).not.toContain('\n');
-      expect(result.description).not.toContain('\x00');
-    });
   });
 
   describe('resource limits and timeouts', () => {

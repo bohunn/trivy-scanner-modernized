@@ -19,16 +19,20 @@ export class SchedulerService {
       throw new Error(`Invalid cron pattern: ${schedule}`);
     }
 
-    this.scheduledTask = cron.schedule(schedule, async () => {
-      try {
-        logger.info('Executing scheduled scan...');
-        await this.scanService.performScheduledScan('Scheduled');
-      } catch (error) {
-        logger.error('Scheduled scan failed:', error);
+    this.scheduledTask = cron.schedule(
+      schedule,
+      async () => {
+        try {
+          logger.info('Executing scheduled scan...');
+          await this.scanService.performScheduledScan('Scheduled');
+        } catch (error) {
+          logger.error('Scheduled scan failed:', error);
+        }
+      },
+      {
+        timezone: process.env.TIMEZONE || 'Europe/Zurich',
       }
-    }, {
-      timezone: process.env.TIMEZONE || 'Europe/Zurich'
-    });
+    );
 
     // Start the scheduled task
     this.scheduledTask.start();
@@ -69,7 +73,7 @@ export class SchedulerService {
     return {
       schedule: process.env.SCHEDULE || '0 0 * * * *',
       timezone: process.env.TIMEZONE || 'Europe/Zurich',
-      isRunning: this.scheduledTask ? (this.scheduledTask as any).running || false : false
+      isRunning: this.scheduledTask ? (this.scheduledTask as any).running || false : false,
     };
   }
 }

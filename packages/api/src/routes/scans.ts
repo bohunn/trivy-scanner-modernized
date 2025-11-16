@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { ApiDatabase } from '../models/database';
-import { validateParams, idParamSchema } from '../middleware/validation';
+import { idParamSchema, validateParams } from '../middleware/validation';
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
 
 const router = Router();
 const db = new ApiDatabase();
 
-router.get('/',
+router.get(
+  '/',
   asyncHandler(async (req: any, res: any) => {
     const limit = req.query.limit ? parseInt(req.query.limit as string) : 20;
     const scans = await db.getScans(limit);
@@ -14,7 +15,8 @@ router.get('/',
   })
 );
 
-router.get('/:id',
+router.get(
+  '/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const scan = await db.getScanById(parseInt(req.params.id));

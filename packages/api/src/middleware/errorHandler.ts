@@ -6,19 +6,14 @@ export interface ApiError extends Error {
   code?: string;
 }
 
-export const errorHandler = (
-  err: ApiError,
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const errorHandler = (err: ApiError, req: Request, res: Response, next: NextFunction) => {
   logger.error('API Error:', {
     error: err.message,
     stack: err.stack,
     url: req.url,
     method: req.method,
     body: req.body,
-    statusCode: err.statusCode
+    statusCode: err.statusCode,
   });
 
   if (res.headersSent) {
@@ -30,7 +25,7 @@ export const errorHandler = (
 
   res.status(statusCode).json({
     error: message,
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
+    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
   });
 };
 

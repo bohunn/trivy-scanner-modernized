@@ -1,4 +1,4 @@
-import { clsx, type ClassValue } from 'clsx';
+import { type ClassValue, clsx } from 'clsx';
 import { format, formatDistanceToNow, isValid, parseISO } from 'date-fns';
 
 export function cn(...inputs: ClassValue[]) {
@@ -87,15 +87,35 @@ export function getVulnerabilityAge(firstDetected: string | Date): number {
   return Math.floor(diffMs / (1000 * 60 * 60 * 24));
 }
 
-export function getAgeBadgeInfo(days: number): { label: string; color: string; severity: 'low' | 'medium' | 'high' | 'critical' } {
+export function getAgeBadgeInfo(days: number): {
+  label: string;
+  color: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+} {
   if (days >= 90) {
-    return { label: `${days}d old`, color: 'bg-red-100 text-red-800 border-red-300', severity: 'critical' };
+    return {
+      label: `${days}d old`,
+      color: 'bg-red-100 text-red-800 border-red-300',
+      severity: 'critical',
+    };
   } else if (days >= 60) {
-    return { label: `${days}d old`, color: 'bg-orange-100 text-orange-800 border-orange-300', severity: 'high' };
+    return {
+      label: `${days}d old`,
+      color: 'bg-orange-100 text-orange-800 border-orange-300',
+      severity: 'high',
+    };
   } else if (days >= 30) {
-    return { label: `${days}d old`, color: 'bg-yellow-100 text-yellow-800 border-yellow-300', severity: 'medium' };
+    return {
+      label: `${days}d old`,
+      color: 'bg-yellow-100 text-yellow-800 border-yellow-300',
+      severity: 'medium',
+    };
   } else if (days >= 7) {
-    return { label: `${days}d old`, color: 'bg-blue-100 text-blue-800 border-blue-300', severity: 'low' };
+    return {
+      label: `${days}d old`,
+      color: 'bg-blue-100 text-blue-800 border-blue-300',
+      severity: 'low',
+    };
   }
   return { label: 'New', color: 'bg-green-100 text-green-800 border-green-300', severity: 'low' };
 }

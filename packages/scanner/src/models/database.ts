@@ -1,12 +1,14 @@
 import { Pool, PoolClient } from 'pg';
-import { Vulnerability, Scan, Workload, VulnerabilityInstance } from '../types';
+import { Scan, Vulnerability, VulnerabilityInstance, Workload } from '../types';
 
 export class Database {
   private pool: Pool;
 
   constructor() {
     this.pool = new Pool({
-      connectionString: process.env.DATABASE_URL || 'postgresql://trivy:trivy_dev_pass@localhost:5432/trivy_scanner',
+      connectionString:
+        process.env.DATABASE_URL ||
+        'postgresql://trivy:trivy_dev_pass@localhost:5432/trivy_scanner',
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 2000,
@@ -36,22 +38,27 @@ export class Database {
       `INSERT INTO scans (namespace, scan_label, status, started_at, trivy_version, scan_config)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id`,
-      [scan.namespace, scan.scan_label, scan.status, scan.started_at, scan.trivy_version, scan.scan_config]
+      [
+        scan.namespace,
+        scan.scan_label,
+        scan.status,
+        scan.started_at,
+        scan.trivy_version,
+        scan.scan_config,
+      ]
     );
     return result.rows[0].id;
   }
 
   async updateScanStatus(scanId: number, status: string, completedAt?: Date): Promise<void> {
     if (completedAt) {
-      await this.query(
-        'UPDATE scans SET status = $1, completed_at = $2 WHERE id = $3',
-        [status, completedAt, scanId]
-      );
+      await this.query('UPDATE scans SET status = $1, completed_at = $2 WHERE id = $3', [
+        status,
+        completedAt,
+        scanId,
+      ]);
     } else {
-      await this.query(
-        'UPDATE scans SET status = $1 WHERE id = $2',
-        [status, scanId]
-      );
+      await this.query('UPDATE scans SET status = $1 WHERE id = $2', [status, scanId]);
     }
   }
 
@@ -84,7 +91,7 @@ export class Database {
         vuln.fixed_version,
         vuln.scanner_type,
         vuln.first_detected,
-        vuln.last_seen
+        vuln.last_seen,
       ]
     );
     return result.rows[0].id;
@@ -126,7 +133,7 @@ export class Database {
         workload.image_tag,
         workload.image_created,
         workload.base_image_created,
-        workload.created_at
+        workload.created_at,
       ]
     );
     return result.rows[0].id;
@@ -140,7 +147,13 @@ export class Database {
        ON CONFLICT (vulnerability_id, workload_id)
        DO UPDATE SET scan_id = $3, created_at = $5
        RETURNING id`,
-      [instance.vulnerability_id, instance.workload_id, instance.scan_id, instance.status, instance.created_at]
+      [
+        instance.vulnerability_id,
+        instance.workload_id,
+        instance.scan_id,
+        instance.status,
+        instance.created_at,
+      ]
     );
     return result.rows[0].id;
   }
@@ -179,7 +192,9 @@ export class Database {
   }
 
   async getVulnerabilityInstancesByScanId(scanId: number): Promise<VulnerabilityInstance[]> {
-    const result = await this.query('SELECT * FROM vulnerability_instances WHERE scan_id = $1', [scanId]);
+    const result = await this.query('SELECT * FROM vulnerability_instances WHERE scan_id = $1', [
+      scanId,
+    ]);
     return result.rows;
   }
 
@@ -188,14 +203,19 @@ export class Database {
     return result.rows[0] || null;
   }
 
-  async getHighSeverityVulnerabilities(scanId: number): Promise<(Vulnerability & { workload_count: number })[]> {
-    const result = await this.query(`
+  async getHighSeverityVulnerabilities(
+    scanId: number
+  ): Promise<(Vulnerability & { workload_count: number })[]> {
+    const result = await this.query(
+      `
       SELECT v.*, COUNT(DISTINCT vi.workload_id) as workload_count
       FROM vulnerabilities v
       JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
       WHERE vi.scan_id = $1 AND v.severity IN ('CRITICAL', 'HIGH')
       GROUP BY v.id
-    `, [scanId]);
+    `,
+      [scanId]
+    );
     return result.rows;
   }
 
@@ -212,7 +232,8 @@ export class Database {
     currentVulnerabilityIds: number[]
   ): Promise<number> {
     // Find all open vulnerability instances for this workload that are NOT in the current scan
-    const result = await this.query(`
+    const result = await this.query(
+      `
       UPDATE vulnerability_instances
       SET
         status = 'resolved',
@@ -221,7 +242,9 @@ export class Database {
         AND status = 'open'
         AND ($2::integer[] IS NULL OR vulnerability_id != ALL($2::integer[]))
       RETURNING id, vulnerability_id
-    `, [workloadId, currentVulnerabilityIds.length > 0 ? currentVulnerabilityIds : null]);
+    `,
+      [workloadId, currentVulnerabilityIds.length > 0 ? currentVulnerabilityIds : null]
+    );
 
     return result.rowCount || 0;
   }

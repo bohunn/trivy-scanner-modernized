@@ -17,8 +17,11 @@ export class TrivyService {
     this.trivyBinary = process.env.TRIVY || 'trivy';
     this.scanDir = process.env.SCANDIR || '/tmp/trivy/scans';
     this.cacheDir = process.env.CACHEDIR || '/tmp/trivy/cache';
-    this.dbRepo = process.env.DB_REPO || 'ghcr.io/aquasecurity/trivy-db';
-    this.javaDbRepo = process.env.JAVA_DB_REPO || 'ghcr.io/aquasecurity/trivy-java-db';
+    this.dbRepo =
+      process.env.DB_REPO || 'ghcr.io/aquasecurity/trivy-db';
+    this.javaDbRepo =
+      process.env.JAVA_DB_REPO ||
+      'ghcr.io/aquasecurity/trivy-java-db';
 
     this.createDirIfNotExists(this.scanDir);
     this.createDirIfNotExists(this.cacheDir);
@@ -31,7 +34,10 @@ export class TrivyService {
         logger.info(`Created directory: ${dir}`);
       }
     } catch (error) {
-      logger.warn(`Could not create directory ${dir}, will try to use existing or fallback:`, error instanceof Error ? error.message : String(error));
+      logger.warn(
+        `Could not create directory ${dir}, will try to use existing or fallback:`,
+        error instanceof Error ? error.message : String(error)
+      );
       // Try to create a fallback directory in a location we have write access to
       const fallbackDir = dir.replace('/tmp/trivy', '/tmp');
       try {
@@ -40,23 +46,26 @@ export class TrivyService {
           logger.info(`Created fallback directory: ${fallbackDir}`);
         }
       } catch (fallbackError) {
-        logger.error(`Could not create fallback directory ${fallbackDir}:`, fallbackError instanceof Error ? fallbackError.message : String(fallbackError));
+        logger.error(
+          `Could not create fallback directory ${fallbackDir}:`,
+          fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
+        );
       }
     }
   }
 
   private getTrivyOptions(): Record<string, string | null> {
     return {
-      'scanners': 'vuln',
-      'report': 'all',
-      'format': 'json',
-      'severity': 'CRITICAL,HIGH',
+      scanners: 'vuln',
+      report: 'all',
+      format: 'json',
+      severity: 'CRITICAL,HIGH',
       'disable-node-collector': null,
       'no-progress': null,
       'skip-db-update': null,
       'skip-java-db-update': null,
       'cache-dir': this.cacheDir,
-      'timeout': '30m'
+      timeout: '30m',
     };
   }
 
@@ -128,19 +137,19 @@ export class TrivyService {
       let stdout = '';
 
       if (child.stderr) {
-        child.stderr.on('data', (data) => {
+        child.stderr.on('data', data => {
           stderr += data.toString();
         });
       }
 
       if (child.stdout) {
-        child.stdout.on('data', (data) => {
+        child.stdout.on('data', data => {
           stdout += data.toString();
         });
       }
 
       await new Promise((resolve, reject) => {
-        child.on('close', (code) => {
+        child.on('close', code => {
           if (code === 0) {
             logger.info(`Successfully authenticated with ${registry}`);
             resolve(void 0);
@@ -148,7 +157,11 @@ export class TrivyService {
             logger.error(`Registry authentication failed for ${registry}: code ${code}`);
             if (stderr) logger.error(`Registry auth stderr: ${stderr.trim()}`);
             if (stdout) logger.error(`Registry auth stdout: ${stdout.trim()}`);
-            reject(new Error(`Registry authentication failed with code ${code}: ${stderr.trim() || stdout.trim()}`));
+            reject(
+              new Error(
+                `Registry authentication failed with code ${code}: ${stderr.trim() || stdout.trim()}`
+              )
+            );
           }
         });
         child.on('error', reject);
@@ -170,8 +183,7 @@ export class TrivyService {
       await execAsync(cmd, { maxBuffer: 1024 * 5000 });
       logger.info(`Successfully scanned ${namespace}`);
 
-      const scanResult = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as TrivyResult;
-      return scanResult;
+      return JSON.parse(fs.readFileSync(reportPath, 'utf8')) as TrivyResult;
     } catch (error) {
       logger.error(`Failed to scan namespace ${namespace}:`, error);
       throw error;
@@ -194,7 +206,10 @@ export class TrivyService {
         try {
           await this.loginToRegistry(registry, username as string, password as string);
         } catch (error) {
-          logger.warn(`Failed to login to registry ${registry}, continuing scan without registry authentication:`, error);
+          logger.warn(
+            `Failed to login to registry ${registry}, continuing scan without registry authentication:`,
+            error
+          );
         }
       } else {
         logger.warn(`No password found for registry ${registry}`);
@@ -204,8 +219,7 @@ export class TrivyService {
     // Scan namespaces
     for (const [namespace, namespaceValue] of Object.entries(config.namespaces)) {
       try {
-        const result = await this.scanNamespace(namespace, namespaceValue as string);
-        results[namespace] = result;
+        results[namespace] = await this.scanNamespace(namespace, namespaceValue as string);
       } catch {
         logger.error(`Failed to scan namespace ${namespace}, continuing with others`);
         results[namespace] = { Resources: [] };

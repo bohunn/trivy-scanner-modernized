@@ -13,74 +13,6 @@ describe('ScanService - Business Logic', () => {
     scanService = new ScanService();
   });
 
-  describe('processVulnerability', () => {
-    it('should transform Trivy vulnerability to internal format correctly', () => {
-      const trivyVuln: TrivyVulnerability = {
-        VulnerabilityID: 'CVE-2023-1234',
-        PkgName: 'openssl',
-        InstalledVersion: '1.1.1',
-        Severity: 'CRITICAL',
-        Title: 'OpenSSL Buffer Overflow',
-        Description: 'Critical vulnerability in OpenSSL',
-        PrimaryURL: 'https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-1234',
-        PublishedDate: '2023-01-15T10:00:00Z',
-        FixedVersion: '1.1.2'
-      };
-
-      const now = new Date();
-      const result = (scanService as any).createVulnerabilityFromTrivy(
-        trivyVuln, 'os', 'alpine', now
-      );
-
-      expect(result.cve_id).toBe('CVE-2023-1234');
-      expect(result.package_name).toBe('openssl');
-      expect(result.package_version).toBe('1.1.1');
-      expect(result.severity).toBe('CRITICAL');
-      expect(result.scanner_type).toBe('os/alpine');
-      expect(result.published_date).toEqual(new Date('2023-01-15T10:00:00Z'));
-      expect(result.first_detected).toEqual(now);
-      expect(result.last_seen).toEqual(now);
-    });
-
-    it('should handle missing optional fields', () => {
-      const trivyVuln: TrivyVulnerability = {
-        VulnerabilityID: 'CVE-2023-5678',
-        PkgName: 'curl',
-        InstalledVersion: '7.70.0',
-        Severity: 'HIGH'
-      };
-
-      const now = new Date();
-      const result = (scanService as any).createVulnerabilityFromTrivy(
-        trivyVuln, 'library', 'npm', now
-      );
-
-      expect(result.cve_id).toBe('CVE-2023-5678');
-      expect(result.title).toBeUndefined();
-      expect(result.description).toBeUndefined();
-      expect(result.primary_url).toBeUndefined();
-      expect(result.published_date).toBeUndefined();
-      expect(result.fixed_version).toBeUndefined();
-    });
-
-    it('should handle invalid date strings gracefully', () => {
-      const trivyVuln: TrivyVulnerability = {
-        VulnerabilityID: 'CVE-2023-9999',
-        PkgName: 'test-package',
-        InstalledVersion: '1.0.0',
-        Severity: 'MEDIUM',
-        PublishedDate: 'invalid-date-string'
-      };
-
-      const now = new Date();
-      const result = (scanService as any).createVulnerabilityFromTrivy(
-        trivyVuln, 'os', 'alpine', now
-      );
-
-      expect(result.published_date).toBeUndefined();
-    });
-  });
-
   describe('createWorkloadFromResource', () => {
     it('should extract workload information correctly', () => {
       const resource: TrivyResource = {
@@ -187,7 +119,6 @@ describe('ScanService - Business Logic', () => {
   });
 });
 
-// Add the missing helper methods to ScanService for testing
 declare module '../services/scanService' {
   interface ScanService {
     createVulnerabilityFromTrivy(

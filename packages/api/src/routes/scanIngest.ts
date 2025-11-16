@@ -17,50 +17,61 @@ const scanIngestSchema = Joi.object({
     started_at: Joi.date().required(),
     completed_at: Joi.date().optional(),
     trivy_version: Joi.string().optional(),
-    scan_config: Joi.object().optional()
+    scan_config: Joi.object().optional(),
   }).required(),
-  workloads: Joi.array().items(
-    Joi.object({
-      id: Joi.number().optional(),
-      scan_id: Joi.number().optional(),
-      namespace: Joi.string().required(),
-      name: Joi.string().required(),
-      kind: Joi.string().valid('Deployment', 'StatefulSet', 'Pod', 'CronJob').required(),
-      image_name: Joi.string().optional(),
-      image_tag: Joi.string().optional(),
-      image_created: Joi.date().optional(),
-      base_image_created: Joi.date().optional(),
-      created_at: Joi.date().required(),
-      vulnerabilities: Joi.array().items(
-        Joi.object({
-          cve_id: Joi.string().required(),
-          package_name: Joi.string().required(),
-          package_version: Joi.string().optional(),
-          severity: Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN').required(),
-          title: Joi.string().optional(),
-          description: Joi.string().optional(),
-          primary_url: Joi.string().optional(),
-          published_date: Joi.date().optional(),
-          fixed_version: Joi.string().optional(),
-          scanner_type: Joi.string().required(),
-          first_detected: Joi.date().required(),
-          last_seen: Joi.date().required()
-        })
-      ).default([])
-    })
-  ).default([]),
-  vulnerability_instances: Joi.array().items(
-    Joi.object({
-      vulnerability_id: Joi.number().optional(),
-      workload_id: Joi.number().optional(),
-      scan_id: Joi.number().optional(),
-      status: Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk').default('open'),
-      created_at: Joi.date().required()
-    })
-  ).default([])
+  workloads: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.number().optional(),
+        scan_id: Joi.number().optional(),
+        namespace: Joi.string().required(),
+        name: Joi.string().required(),
+        kind: Joi.string().valid('Deployment', 'StatefulSet', 'Pod', 'CronJob').required(),
+        image_name: Joi.string().optional(),
+        image_tag: Joi.string().optional(),
+        image_created: Joi.date().optional(),
+        base_image_created: Joi.date().optional(),
+        created_at: Joi.date().required(),
+        vulnerabilities: Joi.array()
+          .items(
+            Joi.object({
+              cve_id: Joi.string().required(),
+              package_name: Joi.string().required(),
+              package_version: Joi.string().optional(),
+              severity: Joi.string()
+                .valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')
+                .required(),
+              title: Joi.string().optional(),
+              description: Joi.string().optional(),
+              primary_url: Joi.string().optional(),
+              published_date: Joi.date().optional(),
+              fixed_version: Joi.string().optional(),
+              scanner_type: Joi.string().required(),
+              first_detected: Joi.date().required(),
+              last_seen: Joi.date().required(),
+            })
+          )
+          .default([]),
+      })
+    )
+    .default([]),
+  vulnerability_instances: Joi.array()
+    .items(
+      Joi.object({
+        vulnerability_id: Joi.number().optional(),
+        workload_id: Joi.number().optional(),
+        scan_id: Joi.number().optional(),
+        status: Joi.string()
+          .valid('open', 'resolved', 'false_positive', 'accepted_risk')
+          .default('open'),
+        created_at: Joi.date().required(),
+      })
+    )
+    .default([]),
 });
 
-router.post('/ingest',
+router.post(
+  '/ingest',
   validateBody(scanIngestSchema),
   asyncHandler(async (req: any, res: any) => {
     const { scan, workloads } = req.body;
@@ -80,7 +91,7 @@ router.post('/ingest',
           scan.started_at,
           scan.completed_at || null,
           scan.trivy_version || null,
-          scan.scan_config || null
+          scan.scan_config || null,
         ]
       );
 
@@ -113,7 +124,7 @@ router.post('/ingest',
             workload.image_tag || null,
             workload.image_created || null,
             workload.base_image_created || null,
-            workload.created_at
+            workload.created_at,
           ]
         );
 
@@ -148,7 +159,7 @@ router.post('/ingest',
               vuln.fixed_version || null,
               vuln.scanner_type,
               vuln.first_detected,
-              vuln.last_seen
+              vuln.last_seen,
             ]
           );
 
@@ -165,13 +176,7 @@ router.post('/ingest',
             `INSERT INTO vulnerability_instances (vulnerability_id, workload_id, scan_id, status, created_at)
              VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (vulnerability_id, workload_id) DO NOTHING`,
-            [
-              vulnerabilityId,
-              workloadId,
-              actualScanId,
-              'open',
-              vuln.first_detected
-            ]
+            [vulnerabilityId, workloadId, actualScanId, 'open', vuln.first_detected]
           );
 
           totalVulnerabilities++;
@@ -188,7 +193,9 @@ router.post('/ingest',
         );
 
         if (autoResolvedCount > 0) {
-          logger.info(`Auto-resolved ${autoResolvedCount} vulnerabilities for workload ${workload.name} (ID: ${workloadId})`);
+          logger.info(
+            `Auto-resolved ${autoResolvedCount} vulnerabilities for workload ${workload.name} (ID: ${workloadId})`
+          );
         }
       }
 
@@ -200,9 +207,8 @@ router.post('/ingest',
         scanId: actualScanId,
         vulnerabilities: totalVulnerabilities,
         workloads: totalWorkloads,
-        criticalVulns
+        criticalVulns,
       });
-
     } catch (error) {
       // Rollback transaction on error
       await db.query('ROLLBACK');

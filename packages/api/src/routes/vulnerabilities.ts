@@ -1,21 +1,22 @@
 import { Router } from 'express';
 import { ApiDatabase } from '../models/database';
 import {
-  validateQuery,
-  validateParams,
-  validateBody,
-  vulnerabilityListSchema,
+  commentSchema,
+  deleteCommentParamsSchema,
   idParamSchema,
   updateStatusSchema,
-  commentSchema,
-  deleteCommentParamsSchema
+  validateBody,
+  validateParams,
+  validateQuery,
+  vulnerabilityListSchema,
 } from '../middleware/validation';
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
 
 const router = Router();
 const db = new ApiDatabase();
 
-router.get('/',
+router.get(
+  '/',
   validateQuery(vulnerabilityListSchema),
   asyncHandler(async (req: any, res: any) => {
     const result = await db.getVulnerabilities(req.query);
@@ -23,7 +24,8 @@ router.get('/',
   })
 );
 
-router.get('/:id',
+router.get(
+  '/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const vulnerability = await db.getVulnerabilityById(parseInt(req.params.id));
@@ -36,7 +38,8 @@ router.get('/:id',
   })
 );
 
-router.patch('/:id/status',
+router.patch(
+  '/:id/status',
   validateParams(idParamSchema),
   validateBody(updateStatusSchema),
   asyncHandler(async (req: any, res: any) => {
@@ -51,7 +54,8 @@ router.patch('/:id/status',
   })
 );
 
-router.get('/:id/comments',
+router.get(
+  '/:id/comments',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const comments = await db.getVulnerabilityComments(parseInt(req.params.id));
@@ -59,7 +63,8 @@ router.get('/:id/comments',
   })
 );
 
-router.post('/:id/comments',
+router.post(
+  '/:id/comments',
   validateParams(idParamSchema),
   validateBody(commentSchema),
   asyncHandler(async (req: any, res: any) => {
@@ -67,7 +72,7 @@ router.post('/:id/comments',
       vulnerability_id: parseInt(req.params.id),
       author: req.body.author,
       comment: req.body.comment,
-      comment_type: req.body.comment_type
+      comment_type: req.body.comment_type,
     };
 
     const commentId = await db.addComment(commentData);
@@ -75,7 +80,8 @@ router.post('/:id/comments',
   })
 );
 
-router.delete('/:id/comments/:commentId',
+router.delete(
+  '/:id/comments/:commentId',
   validateParams(deleteCommentParamsSchema),
   asyncHandler(async (req: any, res: any) => {
     const vulnerabilityId = parseInt(req.params.id);
@@ -91,7 +97,8 @@ router.delete('/:id/comments/:commentId',
   })
 );
 
-router.get('/:id/triage-info',
+router.get(
+  '/:id/triage-info',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const triageInfo = await db.getVulnerabilityTriageInfo(parseInt(req.params.id));

@@ -1,19 +1,19 @@
 import axios, { AxiosInstance } from 'axios';
 import {
-  Vulnerability,
   Comment,
-  Escalation,
-  Scan,
-  PaginatedResponse,
   DashboardMetrics,
-  VulnerabilityTrend,
+  Escalation,
+  PaginatedResponse,
+  Scan,
   SLAMetrics,
-  VulnerabilityFilters,
-  TriageSession,
-  TriageReport,
-  TriagePreparation,
   TriageBulkPlan,
-  TriageSessionMetrics
+  TriagePreparation,
+  TriageReport,
+  TriageSession,
+  TriageSessionMetrics,
+  Vulnerability,
+  VulnerabilityFilters,
+  VulnerabilityTrend,
 } from '../types';
 
 class ApiService {
@@ -24,16 +24,16 @@ class ApiService {
       baseURL: '/api/v1',
       timeout: 30000,
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
       },
       paramsSerializer: {
-        indexes: null // This ensures arrays are serialized as severity=CRITICAL&severity=HIGH
-      }
+        indexes: null, // This ensures arrays are serialized as severity=CRITICAL&severity=HIGH
+      },
     });
 
     this.api.interceptors.response.use(
-      (response) => response,
-      (error) => {
+      response => response,
+      error => {
         console.error('API Error:', error.response?.data || error.message);
         return Promise.reject(error);
       }
@@ -51,7 +51,9 @@ class ApiService {
   }
 
   // Vulnerabilities
-  async getVulnerabilities(filters: VulnerabilityFilters = {}): Promise<PaginatedResponse<Vulnerability & { affected_workloads: number }>> {
+  async getVulnerabilities(
+    filters: VulnerabilityFilters = {}
+  ): Promise<PaginatedResponse<Vulnerability & { affected_workloads: number }>> {
     const response = await this.api.get('/vulnerabilities', { params: filters });
     return response.data;
   }
@@ -70,7 +72,10 @@ class ApiService {
     return response.data;
   }
 
-  async addComment(id: number, comment: Omit<Comment, 'id' | 'vulnerability_id' | 'created_at'>): Promise<void> {
+  async addComment(
+    id: number,
+    comment: Omit<Comment, 'id' | 'vulnerability_id' | 'created_at'>
+  ): Promise<void> {
     await this.api.post(`/vulnerabilities/${id}/comments`, comment);
   }
 
@@ -93,10 +98,13 @@ class ApiService {
     await this.api.post('/escalations', escalation);
   }
 
-  async updateEscalation(id: number, updates: {
-    status?: 'pending' | 'acknowledged' | 'resolved';
-    ms_teams_message_id?: string;
-  }): Promise<void> {
+  async updateEscalation(
+    id: number,
+    updates: {
+      status?: 'pending' | 'acknowledged' | 'resolved';
+      ms_teams_message_id?: string;
+    }
+  ): Promise<void> {
     await this.api.patch(`/escalations/${id}`, updates);
   }
 
@@ -172,13 +180,16 @@ class ApiService {
     return response.data;
   }
 
-  async updateTriageSession(id: number, updates: {
-    status?: 'PREPARING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
-    attendees?: string[];
-    notes?: string;
-    prep_lead?: string;
-    prep_notes?: string;
-  }): Promise<void> {
+  async updateTriageSession(
+    id: number,
+    updates: {
+      status?: 'PREPARING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+      attendees?: string[];
+      notes?: string;
+      prep_lead?: string;
+      prep_notes?: string;
+    }
+  ): Promise<void> {
     await this.api.patch(`/triage/sessions/${id}`, updates);
   }
 
@@ -199,7 +210,9 @@ class ApiService {
     return response.data;
   }
 
-  async getOverdueResolutions(): Promise<Array<Vulnerability & { marked_resolved_at: string; affected_workloads: number }>> {
+  async getOverdueResolutions(): Promise<
+    Array<Vulnerability & { marked_resolved_at: string; affected_workloads: number }>
+  > {
     const response = await this.api.get('/triage/overdue');
     return response.data;
   }
@@ -223,15 +236,6 @@ class ApiService {
     return response.data;
   }
 
-  async updateTriagePreparation(id: number, updates: {
-    prep_status?: string;
-    prep_notes?: string;
-    preliminary_decision?: string;
-    priority_flag?: string;
-  }): Promise<void> {
-    await this.api.patch(`/triage/preparations/${id}`, updates);
-  }
-
   async getTriageBulkPlans(sessionId: number): Promise<TriageBulkPlan[]> {
     const response = await this.api.get(`/triage/sessions/${sessionId}/bulk-plans`);
     return response.data;
@@ -247,11 +251,6 @@ class ApiService {
     metadata?: any;
   }): Promise<{ id: number; message: string }> {
     const response = await this.api.post('/triage/bulk-plans', plan);
-    return response.data;
-  }
-
-  async executeBulkPlan(planId: number, executedBy: string): Promise<{ message: string; affected_vulnerabilities: number }> {
-    const response = await this.api.post(`/triage/bulk-plans/${planId}/execute`, { executed_by: executedBy });
     return response.data;
   }
 
@@ -278,23 +277,16 @@ class ApiService {
   }
 
   // Reports
-  async getExecutiveSummaryReport(params: {
-    start_date?: string;
-    end_date?: string;
-    namespace?: string;
-  } = {}): Promise<any> {
-    const response = await this.api.get('/reports/executive-summary', { params });
-    return response.data;
-  }
-
-  async getVulnerabilityReport(params: {
-    start_date?: string;
-    end_date?: string;
-    namespace?: string;
-    namespaces?: string[];
-    severity?: string[];
-    format?: 'json' | 'csv';
-  } = {}): Promise<any> {
+  async getVulnerabilityReport(
+    params: {
+      start_date?: string;
+      end_date?: string;
+      namespace?: string;
+      namespaces?: string[];
+      severity?: string[];
+      format?: 'json' | 'csv';
+    } = {}
+  ): Promise<any> {
     // Convert namespaces array to comma-separated string for backend
     const processedParams = { ...params };
     if (processedParams.namespaces && Array.isArray(processedParams.namespaces)) {
@@ -305,13 +297,15 @@ class ApiService {
     return response.data;
   }
 
-  async downloadVulnerabilityReport(params: {
-    start_date?: string;
-    end_date?: string;
-    namespace?: string;
-    namespaces?: string[];
-    severity?: string[];
-  } = {}): Promise<string> {
+  async downloadVulnerabilityReport(
+    params: {
+      start_date?: string;
+      end_date?: string;
+      namespace?: string;
+      namespaces?: string[];
+      severity?: string[];
+    } = {}
+  ): Promise<string> {
     // Convert namespaces array to comma-separated string for backend
     const processedParams = { ...params };
     if (processedParams.namespaces && Array.isArray(processedParams.namespaces)) {
@@ -320,43 +314,19 @@ class ApiService {
 
     const response = await this.api.get('/reports/vulnerabilities', {
       params: { ...processedParams, format: 'csv' },
-      responseType: 'text'
+      responseType: 'text',
     });
     return response.data;
   }
 
-  async getVulnerabilityTrendsReport(params: {
-    days?: number;
-    granularity?: 'daily' | 'weekly' | 'monthly';
-    namespace?: string;
-  } = {}): Promise<any> {
+  async getVulnerabilityTrendsReport(
+    params: {
+      days?: number;
+      granularity?: 'daily' | 'weekly' | 'monthly';
+      namespace?: string;
+    } = {}
+  ): Promise<any> {
     const response = await this.api.get('/reports/trends', { params });
-    return response.data;
-  }
-
-  async getComplianceReport(params: {
-    framework?: 'cis' | 'nist' | 'pci-dss' | 'gdpr';
-    namespace?: string;
-  } = {}): Promise<any> {
-    const response = await this.api.get('/reports/compliance', { params });
-    return response.data;
-  }
-
-  async getRiskAssessmentReport(params: {
-    start_date?: string;
-    end_date?: string;
-    namespace?: string;
-  } = {}): Promise<any> {
-    const response = await this.api.get('/reports/risk-assessment', { params });
-    return response.data;
-  }
-
-  async getSLAPerformanceReport(params: {
-    start_date?: string;
-    end_date?: string;
-    namespace?: string;
-  } = {}): Promise<any> {
-    const response = await this.api.get('/reports/sla-performance', { params });
     return response.data;
   }
 

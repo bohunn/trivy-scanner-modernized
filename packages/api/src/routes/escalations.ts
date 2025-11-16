@@ -1,24 +1,26 @@
 import { Router } from 'express';
 import { ApiDatabase } from '../models/database';
 import {
-  validateParams,
-  validateBody,
+  escalationSchema,
   idParamSchema,
-  escalationSchema
+  validateBody,
+  validateParams,
 } from '../middleware/validation';
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
 
 const router = Router();
 const db = new ApiDatabase();
 
-router.get('/',
+router.get(
+  '/',
   asyncHandler(async (req: any, res: any) => {
     const escalations = await db.getEscalations();
     res.json(escalations);
   })
 );
 
-router.post('/',
+router.post(
+  '/',
   validateBody(escalationSchema),
   asyncHandler(async (req: any, res: any) => {
     const escalationData = {
@@ -26,7 +28,7 @@ router.post('/',
       escalation_level: req.body.escalation_level,
       escalated_by: req.body.escalated_by,
       reason: req.body.reason,
-      status: 'pending' as const
+      status: 'pending' as const,
     };
 
     const escalationId = await db.createEscalation(escalationData);
@@ -34,7 +36,8 @@ router.post('/',
   })
 );
 
-router.patch('/:id',
+router.patch(
+  '/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const updates: any = {};

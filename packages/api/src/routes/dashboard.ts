@@ -8,17 +8,19 @@ const router = Router();
 const db = new ApiDatabase();
 
 const trendsQuerySchema = Joi.object({
-  days: Joi.number().integer().min(1).max(365).default(30)
+  days: Joi.number().integer().min(1).max(365).default(30),
 });
 
-router.get('/metrics',
+router.get(
+  '/metrics',
   asyncHandler(async (req: any, res: any) => {
     const metrics = await db.getDashboardMetrics();
     res.json(metrics);
   })
 );
 
-router.get('/trends',
+router.get(
+  '/trends',
   validateQuery(trendsQuerySchema),
   asyncHandler(async (req: any, res: any) => {
     const days = req.query.days ? parseInt(req.query.days as string) : 30;
@@ -27,14 +29,16 @@ router.get('/trends',
   })
 );
 
-router.get('/sla',
+router.get(
+  '/sla',
   asyncHandler(async (req: any, res: any) => {
     const slaMetrics = await db.getSLAMetrics();
     res.json(slaMetrics);
   })
 );
 
-router.get('/namespaces',
+router.get(
+  '/namespaces',
   asyncHandler(async (req: any, res: any) => {
     const namespaces = await db.getNamespaces();
     res.json(namespaces);

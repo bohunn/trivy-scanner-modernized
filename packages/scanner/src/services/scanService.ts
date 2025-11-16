@@ -2,7 +2,14 @@ import { TrivyService } from './trivyService';
 import { Database } from '../models/database';
 import { ApiClient } from './apiClient';
 import { ConfigService } from './configService';
-import { Scan, ScanConfig, TrivyResult, TrivyResource, Vulnerability, Workload, VulnerabilityInstance } from '../types';
+import {
+  Scan,
+  ScanConfig,
+  TrivyResource,
+  TrivyResult,
+  VulnerabilityInstance,
+  Workload,
+} from '../types';
 import logger from '../utils/logger';
 
 export class ScanService {
@@ -48,7 +55,7 @@ export class ScanService {
         status: 'running',
         started_at: new Date(),
         trivy_version: await this.trivyService.getTrivyVersion(),
-        scan_config: config
+        scan_config: config,
       });
 
       logger.info(`Created scan record with ID: ${scanId}`);
@@ -67,9 +74,11 @@ export class ScanService {
       try {
         await this.sendDataToApi(scanId);
       } catch (apiError) {
-        logger.warn('Failed to send data to API service, but scan completed successfully:', apiError);
+        logger.warn(
+          'Failed to send data to API service, but scan completed successfully:',
+          apiError
+        );
       }
-
     } catch (error) {
       logger.error(`${label} scan failed:`, error);
 
@@ -83,7 +92,10 @@ export class ScanService {
     }
   }
 
-  private async processScanResults(scanId: number, scanResults: { [namespace: string]: TrivyResult }): Promise<void> {
+  private async processScanResults(
+    scanId: number,
+    scanResults: { [namespace: string]: TrivyResult }
+  ): Promise<void> {
     logger.info('Processing scan results...');
 
     for (const [namespace, result] of Object.entries(scanResults)) {
@@ -100,7 +112,11 @@ export class ScanService {
     logger.info('Finished processing scan results');
   }
 
-  private async processResource(scanId: number, namespace: string, resource: TrivyResource): Promise<void> {
+  private async processResource(
+    scanId: number,
+    namespace: string,
+    resource: TrivyResource
+  ): Promise<void> {
     // Filter supported resources
     if (!this.filterSupportedResources([resource]).length) {
       return; // Skip unsupported resource types
@@ -113,7 +129,9 @@ export class ScanService {
     workload.namespace = resource.Namespace || namespace;
 
     if (resource.Error) {
-      logger.warn(`Error in resource ${resource.Kind} ${resource.Namespace}/${resource.Name}: ${resource.Error}`);
+      logger.warn(
+        `Error in resource ${resource.Kind} ${resource.Namespace}/${resource.Name}: ${resource.Error}`
+      );
       // Still create the workload record but without vulnerabilities
       await this.database.createWorkload(workload);
       return;
@@ -129,7 +147,13 @@ export class ScanService {
       for (const result of resource.Results) {
         if (result.Vulnerabilities) {
           for (const vuln of result.Vulnerabilities) {
-            const vulnerabilityId = await this.processVulnerability(scanId, workloadId, result.Class, result.Type, vuln);
+            const vulnerabilityId = await this.processVulnerability(
+              scanId,
+              workloadId,
+              result.Class,
+              result.Type,
+              vuln
+            );
             if (vulnerabilityId) {
               currentVulnerabilityIds.push(vulnerabilityId);
             }
@@ -146,7 +170,9 @@ export class ScanService {
     );
 
     if (autoResolvedCount > 0) {
-      logger.info(`Auto-resolved ${autoResolvedCount} vulnerabilities for workload ${resource.Name} (ID: ${workloadId})`);
+      logger.info(
+        `Auto-resolved ${autoResolvedCount} vulnerabilities for workload ${resource.Name} (ID: ${workloadId})`
+      );
     }
   }
 
@@ -167,67 +193,12 @@ export class ScanService {
       workload_id: workloadId,
       scan_id: scanId,
       status: 'open',
-      created_at: now
+      created_at: now,
     };
 
     await this.database.createVulnerabilityInstance(instance);
 
     return vulnerabilityId;
-  }
-
-  // Exposed for testing - transforms Trivy vulnerability to internal format
-  createVulnerabilityFromTrivy(
-    trivyVuln: any,
-    vulnClass: string,
-    vulnType: string,
-    timestamp: Date
-  ): Omit<Vulnerability, 'id'> {
-    // Validate required fields
-    if (!trivyVuln.VulnerabilityID || typeof trivyVuln.VulnerabilityID !== 'string') {
-      throw new Error('Missing required field: VulnerabilityID');
-    }
-    if (!trivyVuln.PkgName || typeof trivyVuln.PkgName !== 'string') {
-      throw new Error('Missing required field: PkgName');
-    }
-    if (!trivyVuln.Severity || typeof trivyVuln.Severity !== 'string') {
-      throw new Error('Missing required field: Severity');
-    }
-
-    // Sanitize input data
-    const sanitizeString = (str: string | undefined): string | undefined => {
-      if (!str) return undefined;
-      return str
-        .replace(/<[^>]*>/g, '') // Remove HTML tags
-        .replace(/[\x00-\x1F\x7F]/g, '') // Remove control characters
-        .replace(/\n+/g, ' ') // Replace newlines with spaces
-        .trim();
-    };
-
-    // Parse date safely
-    const parseDate = (dateStr: string | undefined): Date | undefined => {
-      if (!dateStr) return undefined;
-      try {
-        const date = new Date(dateStr);
-        return isNaN(date.getTime()) ? undefined : date;
-      } catch {
-        return undefined;
-      }
-    };
-
-    return {
-      cve_id: trivyVuln.VulnerabilityID,
-      package_name: sanitizeString(trivyVuln.PkgName)!,
-      package_version: trivyVuln.InstalledVersion,
-      severity: trivyVuln.Severity as any,
-      title: sanitizeString(trivyVuln.Title),
-      description: sanitizeString(trivyVuln.Description),
-      primary_url: trivyVuln.PrimaryURL,
-      published_date: parseDate(trivyVuln.PublishedDate),
-      fixed_version: trivyVuln.FixedVersion,
-      scanner_type: `${vulnClass}/${vulnType}`,
-      first_detected: timestamp,
-      last_seen: timestamp
-    };
   }
 
   // Exposed for testing - creates workload from Trivy resource
@@ -247,8 +218,8 @@ export class ScanService {
     };
 
     // Try to get image name from RepoTags first (both array and object patterns)
-    let fullImageName = resource.Metadata?.[0]?.RepoTags?.[0] ||
-                       (resource.Metadata as any)?.RepoTags?.[0];
+    let fullImageName =
+      resource.Metadata?.[0]?.RepoTags?.[0] || (resource.Metadata as any)?.RepoTags?.[0];
 
     // If RepoTags is not available, try to extract from error message
     if (!fullImageName && resource.Error) {
@@ -280,11 +251,15 @@ export class ScanService {
       kind: resource.Kind as any,
       image_name: imageName,
       image_tag: imageTag,
-      image_created: parseDate(resource.Metadata?.[0]?.ImageConfig?.created ||
-                                   (resource.Metadata as any)?.ImageConfig?.created),
-      base_image_created: parseDate(resource.Metadata?.[0]?.ImageConfig?.history?.[0]?.created ||
-                                   (resource.Metadata as any)?.ImageConfig?.history?.[0]?.created),
-      created_at: timestamp
+      image_created: parseDate(
+        resource.Metadata?.[0]?.ImageConfig?.created ||
+          (resource.Metadata as any)?.ImageConfig?.created
+      ),
+      base_image_created: parseDate(
+        resource.Metadata?.[0]?.ImageConfig?.history?.[0]?.created ||
+          (resource.Metadata as any)?.ImageConfig?.history?.[0]?.created
+      ),
+      created_at: timestamp,
     };
   }
 
@@ -292,14 +267,6 @@ export class ScanService {
   filterSupportedResources(resources: TrivyResource[]): TrivyResource[] {
     const supportedKinds = ['Deployment', 'StatefulSet', 'Pod', 'CronJob'];
     return resources.filter(resource => supportedKinds.includes(resource.Kind));
-  }
-
-  async getCriticalVulnerabilities(): Promise<Vulnerability[]> {
-    return this.database.getCriticalVulnerabilities();
-  }
-
-  async getVulnerabilitiesForEscalation(): Promise<Vulnerability[]> {
-    return this.database.getVulnerabilitiesForEscalation();
   }
 
   private async sendDataToApi(scanId: number): Promise<void> {
@@ -319,10 +286,10 @@ export class ScanService {
 
     // Group vulnerabilities by workload
     const workloadsWithVulns = await Promise.all(
-      workloads.map(async (workload) => {
+      workloads.map(async workload => {
         const workloadVulns = vulnerabilityInstances.filter(vi => vi.workload_id === workload.id);
         const vulnerabilities = await Promise.all(
-          workloadVulns.map(async (vi) => {
+          workloadVulns.map(async vi => {
             const vuln = await this.database.getVulnerabilityById(vi.vulnerability_id);
             if (!vuln) throw new Error(`Vulnerability ${vi.vulnerability_id} not found`);
             return vuln;
@@ -331,18 +298,28 @@ export class ScanService {
 
         return {
           ...workload,
-          vulnerabilities
+          vulnerabilities,
         };
       })
     );
 
     // Strip database-specific fields before sending to API (API expects data without these fields)
-    const { id: _scanId, updated_at: _updatedAt, ...scanWithoutId } = scan as Scan & { updated_at?: Date };
-    const workloadsWithoutIds = workloadsWithVulns.map((w) => {
-      const { id: _wId, last_scan_id: _lastScanId, updated_at: _wUpdatedAt, vulnerabilities, ...workload } = w as typeof w & { last_scan_id?: number; updated_at?: Date };
+    const {
+      id: _scanId,
+      updated_at: _updatedAt,
+      ...scanWithoutId
+    } = scan as Scan & { updated_at?: Date };
+    const workloadsWithoutIds = workloadsWithVulns.map(w => {
+      const {
+        id: _wId,
+        last_scan_id: _lastScanId,
+        updated_at: _wUpdatedAt,
+        vulnerabilities,
+        ...workload
+      } = w as typeof w & { last_scan_id?: number; updated_at?: Date };
       return {
         ...workload,
-        vulnerabilities: vulnerabilities.map(({ id: _vId, ...vuln }) => vuln)
+        vulnerabilities: vulnerabilities.map(({ id: _vId, ...vuln }) => vuln),
       };
     });
     // Explicitly select only the fields that the API expects for vulnerability_instances
@@ -352,7 +329,7 @@ export class ScanService {
       workload_id: vi.workload_id,
       scan_id: vi.scan_id,
       status: vi.status,
-      created_at: vi.created_at
+      created_at: vi.created_at,
     }));
 
     // Send to API
@@ -367,7 +344,7 @@ export class ScanService {
         scanId: result.scanId,
         vulnerabilities: result.vulnerabilities,
         workloads: result.workloads,
-        criticalVulns: result.criticalVulns
+        criticalVulns: result.criticalVulns,
       });
 
       // Send high-severity notifications if there are any

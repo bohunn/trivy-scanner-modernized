@@ -179,7 +179,9 @@ export interface TriageReport {
   date_range: number;
   namespace: string;
   new_cves: Array<Vulnerability & { affected_workloads: number }>;
-  overdue_resolutions: Array<Vulnerability & { affected_workloads: number; marked_resolved_at: string }>;
+  overdue_resolutions: Array<
+    Vulnerability & { affected_workloads: number; marked_resolved_at: string }
+  >;
   active_escalations: Array<Escalation & { vulnerability: Vulnerability }>;
   summary: {
     new_cves_count: number;

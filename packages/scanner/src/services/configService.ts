@@ -31,7 +31,7 @@ export class ConfigService {
         this.config = {
           namespaces: yamlConfig.namespaces || {},
           registries: yamlConfig.registries || {},
-          auths: this.loadRegistryAuth(yamlConfig.registries || {})
+          auths: this.loadRegistryAuth(yamlConfig.registries || {}),
         };
 
         logger.info('Loaded scanner configuration from file');
@@ -84,7 +84,10 @@ export class ConfigService {
       // REGISTRY_AUTH_ prefix
       `REGISTRY_AUTH_${registry.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase()}`,
       // Base64 encoded registry name
-      `REGISTRY_${Buffer.from(registry).toString('base64').replace(/[^a-zA-Z0-9]/g, '_').toUpperCase()}`,
+      `REGISTRY_${Buffer.from(registry)
+        .toString('base64')
+        .replace(/[^a-zA-Z0-9]/g, '_')
+        .toUpperCase()}`,
     ];
 
     // Also check for direct registry name as env var
@@ -136,10 +139,10 @@ export class ConfigService {
     // Fallback configuration from environment variables
     return {
       namespaces: {
-        default: process.env.DEFAULT_NAMESPACE || 'default'
+        default: process.env.DEFAULT_NAMESPACE || 'default',
       },
       registries: {},
-      auths: {}
+      auths: {},
     };
   }
 

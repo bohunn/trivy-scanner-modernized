@@ -1,4 +1,3 @@
-// Copy types from scanner - we'll keep them in sync
 export interface Vulnerability {
   id?: number;
   cve_id: string;
@@ -35,15 +34,6 @@ export interface Workload {
   image_name?: string;
   image_created?: Date;
   base_image_created?: Date;
-  created_at: Date;
-}
-
-export interface VulnerabilityInstance {
-  id?: number;
-  vulnerability_id: number;
-  workload_id: number;
-  scan_id: number;
-  status: 'open' | 'resolved' | 'false_positive' | 'accepted_risk';
   created_at: Date;
 }
 
@@ -131,121 +121,4 @@ export interface SLAMetrics {
   overdue_high: number;
   avg_time_to_triage: number; // hours
   escalation_rate: number; // percentage
-}
-
-export interface TeamsNotificationPayload {
-  title: string;
-  summary: string;
-  sections: Array<{
-    activityTitle: string;
-    activitySubtitle?: string;
-    facts: Array<{
-      name: string;
-      value: string;
-    }>;
-  }>;
-  potentialAction?: Array<{
-    '@type': string;
-    name: string;
-    target: string[];
-  }>;
-}
-
-// Enhanced Triage System Types
-export interface TriageSession {
-  id?: number;
-  session_date: Date;
-  status: 'PREPARING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
-  attendees?: string[];
-  notes?: string;
-  prep_completed_at?: Date;
-  session_started_at?: Date;
-  prep_lead?: string;
-  prep_notes?: string;
-  vulnerabilities_reviewed: number;
-  vulnerabilities_flagged: number;
-  bulk_operations_planned: number;
-  session_duration_minutes?: number;
-  prep_duration_minutes?: number;
-  created_at: Date;
-  updated_at: Date;
-}
-
-export interface TriagePreparation {
-  id?: number;
-  session_id: number;
-  vulnerability_id: number;
-  prep_status: 'pending' | 'reviewed' | 'flagged' | 'bulk_candidate' | 'needs_discussion';
-  prep_notes?: string;
-  preliminary_decision?: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
-  priority_flag: 'low' | 'medium' | 'high' | 'critical';
-  prep_by: string;
-  prep_at: Date;
-}
-
-export interface TriageBulkPlan {
-  id?: number;
-  session_id: number;
-  name: string;
-  description?: string;
-  filters: {
-    severity?: string[];
-    namespace?: string[];
-    scanner_type?: string[];
-    package_name?: string[];
-  };
-  estimated_count: number;
-  actual_count: number;
-  status: 'planned' | 'ready' | 'executed' | 'cancelled';
-  action: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
-  metadata?: {
-    reason?: string;
-    assigned_to?: string;
-    target_date?: Date;
-  };
-  created_during_prep: boolean;
-  executed_at?: Date;
-  executed_by?: string;
-  created_at: Date;
-}
-
-export interface TriageBulkOperation {
-  id?: number;
-  session_id: number;
-  bulk_plan_id: number;
-  vulnerability_ids: number[];
-  operation_type: string;
-  metadata?: any;
-  executed_by: string;
-  executed_at: Date;
-}
-
-export interface TriageSessionMetrics {
-  session_id: number;
-  total_vulnerabilities: number;
-  decisions_made: number;
-  bulk_operations_count: number;
-  individual_decisions_count: number;
-  prep_duration_minutes?: number;
-  session_duration_minutes?: number;
-  efficiency_score?: number;
-  prep_completion_rate?: number;
-  decision_breakdown?: {
-    accept_risk?: number;
-    escalate?: number;
-    remediate?: number;
-    false_positive?: number;
-  };
-  calculated_at: Date;
-}
-
-export interface TriageDecision {
-  id?: number;
-  session_id: number;
-  vulnerability_id: number;
-  decision: 'accept_risk' | 'escalate' | 'remediate' | 'false_positive';
-  assigned_to?: string;
-  target_date?: Date;
-  notes?: string;
-  created_at: Date;
 }

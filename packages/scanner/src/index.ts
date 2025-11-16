@@ -23,7 +23,9 @@ class TrivyScannerApp {
       const configService = ConfigService.getInstance();
       const config = configService.loadConfig();
 
-      logger.info(`Configuration loaded. Namespaces: ${Object.keys(config.namespaces).join(', ') || 'none'}`);
+      logger.info(
+        `Configuration loaded. Namespaces: ${Object.keys(config.namespaces).join(', ') || 'none'}`
+      );
       logger.info(`Registries: ${Object.keys(config.registries).join(', ') || 'none'}`);
 
       // Initialize scheduler
@@ -36,13 +38,11 @@ class TrivyScannerApp {
       this.setupGracefulShutdown();
 
       logger.info('Trivy Scanner Service started successfully');
-
     } catch (error) {
       logger.error('Failed to start Trivy Scanner Service:', error);
       process.exit(1);
     }
   }
-
 
   private setupGracefulShutdown(): void {
     const shutdown = async (signal: string) => {
@@ -69,7 +69,7 @@ class TrivyScannerApp {
     process.on('SIGINT', () => shutdown('SIGINT'));
 
     // Handle uncaught exceptions and unhandled rejections
-    process.on('uncaughtException', (error) => {
+    process.on('uncaughtException', error => {
       logger.error('Uncaught exception:', error);
       process.exit(1);
     });
@@ -79,19 +79,11 @@ class TrivyScannerApp {
       process.exit(1);
     });
   }
-
-  async triggerManualScan(): Promise<void> {
-    if (this.schedulerService) {
-      await this.schedulerService.triggerManualScan('Manual');
-    } else {
-      throw new Error('Scheduler service not initialized');
-    }
-  }
 }
 
 // Start the application
 const app = new TrivyScannerApp();
-app.start().catch((error) => {
+app.start().catch(error => {
   logger.error('Failed to start application:', error);
   process.exit(1);
 });
