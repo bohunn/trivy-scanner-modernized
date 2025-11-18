@@ -42,9 +42,7 @@ RUN chown -R 1001:nginx /usr/share/nginx/html && \
     rm -f /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh && \
     rm -f /docker-entrypoint.d/20-envsubst-on-templates.sh && \
     chmod +x /entrypoint.sh && \
-    chown 1001:nginx /etc/nginx/nginx.conf.template && \
-    touch /etc/nginx/nginx.conf && \
-    chown 1001:nginx /etc/nginx/nginx.conf
+    chown 1001:nginx /etc/nginx/nginx.conf.template
 
 # Switch to non-root user
 USER 1001
