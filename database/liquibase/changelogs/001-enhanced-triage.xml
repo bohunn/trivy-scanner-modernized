@@ -17,7 +17,7 @@
         <sqlFile
             path="../migrations/001_enhanced_triage.sql"
             relativeToChangelogFile="true"
-            splitStatements="true"
+            splitStatements="false"
             stripComments="false"/>
 
         <rollback>

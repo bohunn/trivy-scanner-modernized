@@ -17,7 +17,7 @@
         <sqlFile
             path="../migrations/004_remediations.sql"
             relativeToChangelogFile="true"
-            splitStatements="true"
+            splitStatements="false"
             stripComments="false"/>
 
         <rollback>

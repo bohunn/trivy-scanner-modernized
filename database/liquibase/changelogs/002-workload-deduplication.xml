@@ -17,7 +17,7 @@
         <sqlFile
             path="../migrations/002_workload_deduplication.sql"
             relativeToChangelogFile="true"
-            splitStatements="true"
+            splitStatements="false"
             stripComments="false"/>
 
         <rollback>

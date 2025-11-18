@@ -17,7 +17,7 @@
         <sqlFile
             path="../migrations/003_auto_resolution_tracking.sql"
             relativeToChangelogFile="true"
-            splitStatements="true"
+            splitStatements="false"
             stripComments="false"/>
 
         <rollback>
