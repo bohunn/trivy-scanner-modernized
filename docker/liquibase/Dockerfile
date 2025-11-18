@@ -9,7 +9,7 @@ WORKDIR /liquibase
 # Copy changelog files
 COPY database/liquibase/ /liquibase/
 COPY database/migrations/ /liquibase/migrations/
-COPY docker/postgres/init.sql /liquibase/init.sql
+COPY database/init.sql /liquibase/init.sql
 
 # Copy PostgreSQL JDBC driver (already included in liquibase image)
 # The liquibase/liquibase image already has postgresql driver
