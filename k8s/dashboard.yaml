@@ -20,6 +20,9 @@ spec:
       containers:
       - name: dashboard
         image: bohunn/trivy-scanner-modernized-dashboard:sha-816c771
+        env:
+        - name: API_URL
+          value: "http://trivy-api:3001"
         ports:
         - containerPort: 8080
           name: http

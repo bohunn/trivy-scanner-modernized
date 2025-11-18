@@ -34,16 +34,24 @@ RUN adduser -S -u 1001 -G nginx nginxuser && \
                   /tmp/uwsgi_temp /tmp/scgi_temp /var/cache/nginx
 
 COPY --from=build /app/packages/dashboard/dist /usr/share/nginx/html
-COPY docker/dashboard/nginx.conf /etc/nginx/nginx.conf
+COPY docker/dashboard/nginx.conf /etc/nginx/nginx.conf.template
+COPY docker/dashboard/entrypoint.sh /entrypoint.sh
 
 # Fix permissions after copying and disable problematic entrypoint scripts
 RUN chown -R 1001:nginx /usr/share/nginx/html && \
     rm -f /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh && \
-    rm -f /docker-entrypoint.d/20-envsubst-on-templates.sh
+    rm -f /docker-entrypoint.d/20-envsubst-on-templates.sh && \
+    chmod +x /entrypoint.sh && \
+    chown 1001:nginx /etc/nginx/nginx.conf.template && \
+    touch /etc/nginx/nginx.conf && \
+    chown 1001:nginx /etc/nginx/nginx.conf
 
 # Switch to non-root user
 USER 1001
 
 EXPOSE 8080
 
-CMD ["nginx", "-g", "daemon off;"]
+# Set default API URL (can be overridden at runtime)
+ENV API_URL=http://trivy-api:3001
+
+ENTRYPOINT ["/entrypoint.sh"]

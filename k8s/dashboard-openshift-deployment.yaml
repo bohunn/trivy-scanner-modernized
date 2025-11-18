@@ -63,6 +63,8 @@ spec:
             memory: "128Mi"
             cpu: "100m"
         env:
+        - name: API_URL
+          value: "http://trivy-api:3001"
         - name: NGINX_PORT
           value: "8080"
 ---
