@@ -114,7 +114,7 @@ export function Triage() {
   const { data: triageReport, isLoading: reportLoading } = useQuery({
     queryKey: ['triage-report', selectedDays, selectedNamespace],
     queryFn: () => apiService.getTriageReport(selectedDays, selectedNamespace || undefined),
-    enabled: !currentSession
+    enabled: !currentSession || currentSession.status === 'PREPARING'
   });
 
   // Get preparations for current session

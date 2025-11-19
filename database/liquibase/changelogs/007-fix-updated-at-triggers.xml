@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="007-fix-updated-at-triggers" author="trivy-scanner">
+        <comment>Remove updated_at triggers from tables that don't have updated_at column</comment>
+
+        <sqlFile
+            path="../migrations/007_fix_updated_at_triggers.sql"
+            relativeToChangelogFile="true"
+            splitStatements="false"
+            stripComments="false"/>
+
+        <rollback>
+            <comment>Recreate triggers (will fail if tables don't have updated_at column)</comment>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -96,7 +96,7 @@ services:
       dockerfile: ./docker/dashboard/Dockerfile.dev
     container_name: trivy-dashboard-dev
     environment:
-      - VITE_API_BASE_URL=http://localhost:3001
+      - VITE_API_BASE_URL=http://api:3001
       - NODE_ENV=development
     ports:
       - "3000:3000"  # Vite dev server port
