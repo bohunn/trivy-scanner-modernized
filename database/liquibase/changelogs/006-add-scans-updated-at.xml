@@ -6,10 +6,11 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <!--
-    Migration 006: Add updated_at column to scans table
+    Migration 006: Ensure scans table has updated_at column
 
-    Fixes the issue where the update_scans_updated_at trigger fails because
-    the scans table doesn't have an updated_at column.
+    Note: init.sql already creates scans.updated_at, but this migration
+    provides a safety net in case the database was not initialized via init.sql.
+    The preConditions ensure this only runs if the column is missing.
     -->
 
     <changeSet id="006-add-scans-updated-at-column" author="trivy-scanner">

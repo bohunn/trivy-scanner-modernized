@@ -141,7 +141,7 @@ export interface TriageSession {
   session_duration_minutes?: number;
   prep_duration_minutes?: number;
   created_at: string;
-  updated_at: string;
+  completed_at?: string;
   decisions_count?: number;
   decisions?: TriageDecision[];
 }

@@ -23,6 +23,8 @@ export interface Scan {
   completed_at?: Date;
   trivy_version?: string;
   scan_config?: any;
+  created_at?: Date;
+  updated_at?: Date;
 }
 
 export interface Workload {
@@ -32,9 +34,12 @@ export interface Workload {
   name: string;
   kind: 'Deployment' | 'StatefulSet' | 'Pod' | 'CronJob';
   image_name?: string;
+  image_tag?: string;
   image_created?: Date;
   base_image_created?: Date;
   created_at: Date;
+  last_scan_id?: number;
+  updated_at?: Date;
 }
 
 export interface Comment {
@@ -121,4 +126,20 @@ export interface SLAMetrics {
   overdue_high: number;
   avg_time_to_triage: number; // hours
   escalation_rate: number; // percentage
+}
+
+export interface Remediation {
+  id?: number;
+  vulnerability_id: number;
+  triage_decision_id?: number;
+  assigned_to?: string;
+  target_date?: Date;
+  priority?: 'critical' | 'high' | 'medium' | 'low';
+  status: 'planned' | 'in_progress' | 'completed' | 'abandoned';
+  completed_at?: Date;
+  completion_method?: 'auto_resolved' | 'manual' | 'version_upgrade';
+  completed_by?: string;
+  notes?: string;
+  created_at?: Date;
+  updated_at?: Date;
 }

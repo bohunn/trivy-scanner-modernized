@@ -1469,7 +1469,7 @@ export function Triage() {
           status: currentSession.status,
           prep_lead: currentSession.prep_lead,
           created_at: currentSession.created_at,
-          completed_at: currentSession.updated_at
+          completed_at: currentSession.completed_at
         },
         metrics: sessionMetrics,
         decisions: decisions.map(d => ({
