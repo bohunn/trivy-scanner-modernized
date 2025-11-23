@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { CheckCircle, X, AlertTriangle, Shield, MessageSquare, User, Calendar, ExternalLink } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { TriagePreparation } from '@trivy-scanner/types';
 import { SEVERITY_COLORS } from '../../constants/colors';
+import { useTriageDecisions } from '../../hooks/useTriageData';
 
 interface TriageDecisionMakerProps {
   preparations: TriagePreparation[] | undefined;
@@ -25,7 +26,7 @@ interface TriageDecisionMakerProps {
 export function TriageDecisionMaker({
   preparations,
   isLoading,
-  sessionId: _sessionId, // eslint-disable-line @typescript-eslint/no-unused-vars
+  sessionId,
   onMakeDecision
 }: TriageDecisionMakerProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -34,6 +35,17 @@ export function TriageDecisionMaker({
   const [targetDate, setTargetDate] = useState('');
   const [priority, setPriority] = useState<string>('medium');
   const [decidedVulns, setDecidedVulns] = useState<Set<number>>(new Set());
+
+  // Fetch existing decisions to initialize decidedVulns
+  const { data: existingDecisions } = useTriageDecisions(sessionId);
+
+  // Initialize decidedVulns from existing decisions
+  useEffect(() => {
+    if (existingDecisions && existingDecisions.length > 0) {
+      const decidedIds = new Set(existingDecisions.map((d: any) => d.vulnerability_id));
+      setDecidedVulns(decidedIds);
+    }
+  }, [existingDecisions]);
 
   const pendingPreparations = preparations?.filter(p => !decidedVulns.has(p.vulnerability_id)) || [];
   const currentPrep = pendingPreparations[currentIndex];
@@ -49,7 +61,7 @@ export function TriageDecisionMaker({
       priority: status === 'needs_remediation' ? priority : undefined
     });
 
-    // Mark as decided and move to next
+    // Mark as decided
     setDecidedVulns(prev => new Set(prev).add(currentPrep.vulnerability_id));
 
     // Reset form
@@ -58,10 +70,9 @@ export function TriageDecisionMaker({
     setTargetDate('');
     setPriority('medium');
 
-    // Move to next if available
-    if (currentIndex < pendingPreparations.length - 1) {
-      setCurrentIndex(currentIndex + 1);
-    }
+    // Keep index at 0 since the array will shrink after filtering
+    // The next pending item will automatically appear at index 0
+    setCurrentIndex(0);
   };
 
   const getSeverityColor = (severity: string) => {
@@ -140,16 +151,6 @@ export function TriageDecisionMaker({
                       <h4 className="font-medium text-gray-900">
                         {(currentPrep as any).cve_id}
                       </h4>
-                      {(currentPrep as any).primary_url && (
-                        <a
-                          href={(currentPrep as any).primary_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-600 hover:text-blue-800"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
                     </div>
                     <p className="text-sm text-gray-600 mt-1">
                       {(currentPrep as any).package_name}
@@ -162,6 +163,49 @@ export function TriageDecisionMaker({
                     Priority: {(currentPrep as any).priority_flag}
                   </Badge>
                 )}
+              </div>
+
+              {/* Portal Links */}
+              <div className="flex flex-wrap gap-2 pt-2 border-t">
+                <span className="text-xs font-medium text-gray-600 self-center">References:</span>
+                {(currentPrep as any).primary_url && (
+                  <a
+                    href={(currentPrep as any).primary_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 rounded border border-blue-200"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Primary
+                  </a>
+                )}
+                <a
+                  href={`https://nvd.nist.gov/vuln/detail/${(currentPrep as any).cve_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-purple-50 text-purple-700 hover:bg-purple-100 rounded border border-purple-200"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  NVD
+                </a>
+                <a
+                  href={`https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=${(currentPrep as any).cve_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-red-50 text-red-700 hover:bg-red-100 rounded border border-red-200"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  CISA KEV
+                </a>
+                <a
+                  href={`https://cve.mitre.org/cgi-bin/cvename.cgi?name=${(currentPrep as any).cve_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-gray-50 text-gray-700 hover:bg-gray-100 rounded border border-gray-200"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  MITRE
+                </a>
               </div>
 
               {(currentPrep as any).title && (
