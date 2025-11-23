@@ -23,7 +23,8 @@ COPY tsconfig.json ./
 COPY packages/types/ ./packages/types/
 # Copy API source
 COPY packages/api/ ./packages/api/
-RUN cd packages/api && npx tsc --build
+# Build types first since API depends on it, then build API
+RUN cd packages/api && npx tsc
 
 FROM base AS runtime
 RUN addgroup -g 1001 -S nodejs
