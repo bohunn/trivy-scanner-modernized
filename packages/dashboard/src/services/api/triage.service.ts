@@ -7,14 +7,14 @@ import {
 } from '@trivy-scanner/types';
 import { TriageBulkPlan } from '../../types';
 
-interface TriageReport {
+export interface TriageReport {
   days: number;
   namespace?: string;
   vulnerabilities: Vulnerability[];
   total: number;
 }
 
-interface TriageSessionMetrics {
+export interface TriageSessionMetrics {
   total_vulnerabilities: number;
   decisions_made: number;
   accepted_risk: number;

@@ -4,8 +4,12 @@
     "outDir": "./dist",
     "rootDir": "./src",
     "skipLibCheck": true,
-    "noEmit": false
+    "noEmit": false,
+    "composite": true
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "src/__tests__"]
+  "exclude": ["node_modules", "dist", "src/__tests__"],
+  "references": [
+    { "path": "../types" }
+  ]
 }

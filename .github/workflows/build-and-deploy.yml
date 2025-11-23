@@ -13,37 +13,9 @@ env:
   NODE_VERSION: 22.x
 
 jobs:
-  # First job: Build the types package that other packages depend on
-  build-types:
+  # First job: Build and test all packages
+  build-and-test:
     runs-on: ubuntu-latest
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ env.NODE_VERSION }}
-        cache: 'npm'
-
-    - name: Install dependencies
-      run: npm ci
-
-    - name: Build types package
-      run: |
-        echo "Building types package..."
-        npm run build:types
-        echo "Types package built successfully"
-
-  # Second job: Test all packages (depends on types being built)
-  test:
-    needs: build-types
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        package: [scanner, api, dashboard]
-      fail-fast: false
 
     steps:
     - name: Checkout code
@@ -60,41 +32,36 @@ jobs:
 
     - name: Build types package first
       run: |
-        echo "Building types package as dependency..."
+        echo "Building types package..."
         npm run build:types
+        echo "Types package built successfully"
 
-    - name: Run linting
-      run: |
-        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"lint"' "packages/${{ matrix.package }}/package.json"; then
-          echo "Running linting for ${{ matrix.package }}..."
-          npm run lint --workspace=packages/${{ matrix.package }}
-        else
-          echo "No lint script found for ${{ matrix.package }}, skipping..."
-        fi
+    - name: Lint all packages
+      run: npm run lint
 
-    - name: Build package
+    - name: Build all packages
       run: |
-        echo "Building ${{ matrix.package }} package..."
-        npm run build --workspace=packages/${{ matrix.package }}
+        echo "Building scanner package..."
+        npm run build:scanner
+        echo "Building api package..."
+        npm run build:api
+        echo "Building dashboard package..."
+        npm run build:dashboard
 
     - name: Run tests
       run: |
-        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"test"' "packages/${{ matrix.package }}/package.json"; then
-          echo "Running tests for ${{ matrix.package }}..."
-          npm test --workspace=packages/${{ matrix.package }}
-        else
-          echo "No test script found for ${{ matrix.package }}, skipping..."
-        fi
+        echo "Running API tests..."
+        npm test --workspace=@trivy-scanner/api
+        echo "Running Scanner tests..."
+        npm test --workspace=@trivy-scanner/scanner
+        echo "Running Dashboard tests..."
+        npm test --workspace=@trivy-scanner/dashboard
 
-    - name: Run security audit
-      run: |
-        if [ -f "packages/${{ matrix.package }}/package.json" ]; then
-          echo "Running security audit for ${{ matrix.package }}..."
-          npm audit --audit-level=high --no-fund --workspace=packages/${{ matrix.package }} || echo "Audit found issues but continuing..."
-        fi
+    - name: Security audit
+      run: npm audit --audit-level=high --no-fund || echo "Audit found issues but continuing..."
 
   build-docker:
-    needs: [build-types, test]
+    needs: build-and-test
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
@@ -142,7 +109,7 @@ jobs:
         platforms: linux/amd64,linux/arm64
 
   deploy:
-    needs: [build-types, test, build-docker]
+    needs: [build-and-test, build-docker]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
 

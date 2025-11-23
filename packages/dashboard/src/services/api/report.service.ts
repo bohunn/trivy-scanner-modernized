@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 
-interface ReportFilters {
+export interface ReportFilters {
   start_date?: string;
   end_date?: string;
   namespace?: string;
@@ -9,18 +9,18 @@ interface ReportFilters {
   format?: 'json' | 'csv' | 'pdf';
 }
 
-interface TrendOptions {
+export interface TrendOptions {
   days?: number;
   granularity?: 'daily' | 'weekly' | 'monthly';
   namespace?: string;
 }
 
-interface ComplianceOptions {
+export interface ComplianceOptions {
   framework?: 'cis' | 'nist' | 'pci-dss' | 'gdpr';
   namespace?: string;
 }
 
-interface ExecutiveSummary {
+export interface ExecutiveSummary {
   summary: {
     total_vulnerabilities: number;
     critical_count: number;
@@ -43,7 +43,7 @@ interface ExecutiveSummary {
   }>;
 }
 
-interface VulnerabilityReport {
+export interface VulnerabilityReport {
   summary: {
     total: number;
     by_severity: Record<string, number>;
@@ -62,7 +62,7 @@ interface VulnerabilityReport {
   }>;
 }
 
-interface VulnerabilityTrend {
+export interface VulnerabilityTrend {
   date: string;
   critical: number;
   high: number;
@@ -71,7 +71,7 @@ interface VulnerabilityTrend {
   total: number;
 }
 
-interface ComplianceReport {
+export interface ComplianceReport {
   framework: string;
   compliance_score: number;
   passed_controls: number;
