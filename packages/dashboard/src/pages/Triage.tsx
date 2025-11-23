@@ -71,7 +71,7 @@ export function Triage() {
       .filter(v => state.selectedSeverities.includes(v.severity))
       .forEach(vuln => {
         const existing = grouped.get(vuln.cve_id) || [];
-        grouped.set(vuln.cve_id, [...existing, vuln]);
+        grouped.set(vuln.cve_id, [...existing, vuln as any]);
       });
 
     return Array.from(grouped.entries()).map(([cveId, vulns]) => ({
@@ -214,7 +214,7 @@ export function Triage() {
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-gray-900">
-                  {bulkPlans?.filter(p => p.executed).length || 0} / {bulkPlans?.length || 0}
+                  {bulkPlans?.filter(p => p.status === 'executed').length || 0} / {bulkPlans?.length || 0}
                 </div>
                 <div className="text-sm text-gray-500">Plans Executed</div>
               </div>
@@ -245,7 +245,7 @@ export function Triage() {
         {/* Sessions List */}
         <div className="lg:col-span-1">
           <TriageSessionManager
-            sessions={sessions}
+            sessions={sessions as any}
             currentSession={state.currentSession}
             isLoading={sessionsLoading}
             onSelectSession={handleSelectSession}
@@ -260,8 +260,8 @@ export function Triage() {
               {/* Preparation Phase */}
               {state.currentSession.status === 'PREPARING' && (
                 <TriagePreparation
-                  vulnerabilities={groupedVulnerabilities}
-                  preparations={preparations}
+                  vulnerabilities={groupedVulnerabilities as any}
+                  preparations={preparations as any}
                   isLoading={reportLoading || preparationsLoading}
                   sessionId={state.currentSession.id}
                   selectedSeverities={state.selectedSeverities}

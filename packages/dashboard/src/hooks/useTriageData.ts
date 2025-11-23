@@ -134,7 +134,13 @@ export function useCreateTriageBulkPlan() {
       filters: any;
       action: string;
       metadata?: any;
-    }) => triageService.createBulkPlan(planData),
+    }) => triageService.createBulkPlan({
+      ...planData,
+      status: 'planned',
+      estimated_count: 0,
+      actual_count: 0,
+      created_during_prep: false
+    } as any),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['triage-bulk-plans'] });
     }

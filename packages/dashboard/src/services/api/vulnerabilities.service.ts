@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 import {
   Vulnerability,
-  VulnerabilityFilters,
+  VulnerabilityListQuery as VulnerabilityFilters,
   PaginatedResponse,
   Comment,
   Workload

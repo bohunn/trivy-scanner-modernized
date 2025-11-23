@@ -3,9 +3,9 @@ import {
   TriageSession,
   TriageDecision,
   TriagePreparation,
-  TriageBulkPlan,
   Vulnerability
 } from '@trivy-scanner/types';
+import { TriageBulkPlan } from '../../types';
 
 interface TriageReport {
   days: number;

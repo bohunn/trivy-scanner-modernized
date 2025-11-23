@@ -17,7 +17,7 @@ export function Vulnerabilities() {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['vulnerabilities', filters],
-    queryFn: () => vulnerabilityService.getVulnerabilities(filters),
+    queryFn: () => vulnerabilityService.getVulnerabilities(filters as any),
     placeholderData: (previousData) => previousData
   });
 
@@ -85,7 +85,7 @@ export function Vulnerabilities() {
         </CardHeader>
         <CardContent className="p-0">
           <VulnerabilityTable
-            vulnerabilities={data?.data || []}
+            vulnerabilities={data?.data as any || []}
             loading={isLoading}
           />
         </CardContent>

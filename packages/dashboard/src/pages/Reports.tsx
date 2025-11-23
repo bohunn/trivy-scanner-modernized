@@ -360,25 +360,25 @@ export function Reports() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="text-center">
                 <div className="text-2xl font-bold text-green-600">
-                  {progressReport.summary?.resolved_count || 0}
+                  {(progressReport as any).summary?.resolved_count || 0}
                 </div>
                 <div className="text-sm text-gray-600">Resolved This Period</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-red-600">
-                  {progressReport.summary?.new_critical || 0}
+                  {(progressReport as any).summary?.new_critical || 0}
                 </div>
                 <div className="text-sm text-gray-600">New Critical CVEs</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-blue-600">
-                  {progressReport.summary?.total_open || 0}
+                  {(progressReport as any).summary?.total_open || 0}
                 </div>
                 <div className="text-sm text-gray-600">Total Open</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-purple-600">
-                  {progressReport.summary?.total_scans || 0}
+                  {(progressReport as any).summary?.total_scans || 0}
                 </div>
                 <div className="text-sm text-gray-600">Scans Completed</div>
               </div>
@@ -392,7 +392,7 @@ export function Reports() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {progressReport.trends?.slice(0, 4).map((week: any, index: number) => (
+              {(progressReport as any).trends?.slice(0, 4).map((week: any, index: number) => (
                 <div key={index} className="flex justify-between items-center p-3 bg-gray-50 rounded">
                   <div>
                     <p className="font-medium">{formatDate(week.period)}</p>
@@ -420,7 +420,7 @@ export function Reports() {
         return namespaceLoading ? <div>Loading namespace summary...</div> : (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {namespaceReport?.namespace_comparison?.map((ns: any) => (
+              {(namespaceReport as any)?.namespace_comparison?.map((ns: any) => (
                 <Card key={ns.namespace}>
                   <CardHeader>
                     <CardTitle className="flex items-center justify-between">
