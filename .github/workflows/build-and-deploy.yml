@@ -13,11 +13,36 @@ env:
   NODE_VERSION: 22.x
 
 jobs:
+  # First job: Build the types package that other packages depend on
+  build-types:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Build types package
+      run: |
+        echo "Building types package..."
+        npm run build:types
+        echo "Types package built successfully"
+
+  # Second job: Test all packages (depends on types being built)
   test:
+    needs: build-types
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        package: [types, scanner, api, dashboard]
+        package: [scanner, api, dashboard]
       fail-fast: false
 
     steps:
@@ -33,6 +58,11 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
+    - name: Build types package first
+      run: |
+        echo "Building types package as dependency..."
+        npm run build:types
+
     - name: Run linting
       run: |
         if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"lint"' "packages/${{ matrix.package }}/package.json"; then
@@ -44,19 +74,8 @@ jobs:
 
     - name: Build package
       run: |
-        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"build"' "packages/${{ matrix.package }}/package.json"; then
-          echo "Building ${{ matrix.package }} package..."
-          # For packages other than types, ensure types is built first
-          if [ "${{ matrix.package }}" != "types" ]; then
-            echo "Ensuring types package is built..."
-            npm run build:types || true
-          fi
-          # Build the current package using workspace command from root
-          echo "Building ${{ matrix.package }} from root..."
-          npm run build --workspace=packages/${{ matrix.package }}
-        else
-          echo "No build script found for ${{ matrix.package }}, skipping..."
-        fi
+        echo "Building ${{ matrix.package }} package..."
+        npm run build --workspace=packages/${{ matrix.package }}
 
     - name: Run tests
       run: |
@@ -75,7 +94,7 @@ jobs:
         fi
 
   build-docker:
-    needs: test
+    needs: [build-types, test]
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
@@ -123,7 +142,7 @@ jobs:
         platforms: linux/amd64,linux/arm64
 
   deploy:
-    needs: [test, build-docker]
+    needs: [build-types, test, build-docker]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
 
