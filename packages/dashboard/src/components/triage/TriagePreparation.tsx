@@ -86,7 +86,7 @@ export function TriagePreparation({
                 <Button
                   key={severity}
                   size="sm"
-                  variant={isSelected ? "default" : "outline"}
+                  variant={isSelected ? "primary" : "outline"}
                   onClick={() => onToggleSeverity(severity)}
                   className={isSelected ? '' : color.tailwind}
                 >
@@ -118,7 +118,7 @@ export function TriagePreparation({
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-start gap-3 flex-1">
                       <Badge
-                        variant="outline"
+                        variant="info"
                         className={`text-xs ${severityColor.tailwind}`}
                       >
                         {group.representative.severity}
@@ -151,7 +151,7 @@ export function TriagePreparation({
                     <div className="flex gap-2">
                       <Button
                         size="sm"
-                        variant={allAdded ? "outline" : "default"}
+                        variant={allAdded ? "outline" : "primary"}
                         onClick={() => {
                           group.vulnerabilities.forEach(v => {
                             if (!isVulnerabilityAdded(v.id!)) {

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { triageService } from '../services/api';
 import { TriageSession } from '../types';
+import { TriagePreparation, TriageDecision, TriageStatus, RemediationPriority } from '@trivy-scanner/types';
 
 // Hook for managing triage sessions
 export function useTriageSessions() {
@@ -58,12 +59,19 @@ export function useCreateTriageSession(onSessionCreated?: (session: TriageSessio
       prep_notes?: string;
       attendees?: string[];
       notes?: string;
-    }) => triageService.createSession(sessionData),
+    }) => triageService.createSession({
+      ...sessionData,
+      vulnerabilities_reviewed: 0,
+      vulnerabilities_flagged: 0,
+      bulk_operations_planned: 0
+    } as Omit<TriageSession, 'id' | 'created_at' | 'updated_at'>),
     onSuccess: async (data) => {
       queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
       if (onSessionCreated) {
         const session = await triageService.getSessionById(data.id);
-        onSessionCreated(session);
+        if (session.id !== undefined) {
+          onSessionCreated(session as TriageSession & { id: number });
+        }
       }
     }
   });
@@ -75,12 +83,14 @@ export function useUpdateSessionStatus(currentSessionId?: number, onStatusUpdate
 
   return useMutation({
     mutationFn: ({ sessionId, status, user }: { sessionId: number; status: string; user?: string }) =>
-      triageService.updateSessionStatus(sessionId, status, user),
+      triageService.updateSessionStatus(sessionId, status, user || undefined),
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
       if (currentSessionId && onStatusUpdated) {
         const session = await triageService.getSessionById(currentSessionId);
-        onStatusUpdated(session);
+        if (session.id !== undefined) {
+          onStatusUpdated(session as TriageSession & { id: number });
+        }
       }
     }
   });
@@ -99,7 +109,12 @@ export function useCreateTriagePreparation() {
       preliminary_decision?: string;
       priority_flag?: string;
       prep_by: string;
-    }) => triageService.createPreparation(prepData),
+    }) => triageService.createPreparation({
+      triage_session_id: prepData.session_id,
+      vulnerability_id: prepData.vulnerability_id,
+      reason: prepData.prep_notes || '',
+      suggested_action: prepData.preliminary_decision
+    } as Omit<TriagePreparation, 'id' | 'created_at'>),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['triage-preparations'] });
     }
@@ -152,7 +167,11 @@ export function useCreateTriageDecision() {
       assigned_to?: string;
       target_date?: string;
       priority?: string;
-    }) => triageService.createDecision(decisionData),
+    }) => triageService.createDecision({
+      ...decisionData,
+      status: decisionData.status as TriageStatus,
+      priority: decisionData.priority as RemediationPriority | undefined
+    } as Omit<TriageDecision, 'id' | 'created_at'>),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['triage-decisions'] });
       queryClient.invalidateQueries({ queryKey: ['triage-session-metrics'] });

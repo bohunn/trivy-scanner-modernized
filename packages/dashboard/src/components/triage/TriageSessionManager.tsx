@@ -76,10 +76,10 @@ export function TriageSessionManager({
                     <div className="space-y-2 flex-1">
                       <div className="flex items-center gap-3">
                         <h3 className="font-medium text-gray-900">
-                          {formatDate(session.session_date, 'PPP')}
+                          {formatDate(session.session_date)}
                         </h3>
                         <Badge
-                          variant="outline"
+                          variant="info"
                           className={`text-xs ${statusConfig.tailwind}`}
                         >
                           {statusConfig.label}

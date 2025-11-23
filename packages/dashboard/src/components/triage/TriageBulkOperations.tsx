@@ -35,7 +35,7 @@ export function TriageBulkOperations({
     description: '',
     action: 'accept_risk',
     filters: {
-      severity: [],
+      severity: [] as string[],
       namespace: '',
       package_pattern: ''
     }
@@ -276,12 +276,12 @@ export function TriageBulkOperations({
                       <div className="flex items-center gap-3 mb-2">
                         <h3 className="font-medium text-gray-900">{plan.name}</h3>
                         <Badge
-                          variant="outline"
+                          variant="info"
                           className={`text-xs ${getActionColor(plan.action)}`}
                         >
                           {getActionLabel(plan.action)}
                         </Badge>
-                        {plan.executed && (
+                        {plan.status === 'executed' && (
                           <Badge variant="default" className="text-xs bg-green-600">
                             Executed
                           </Badge>
@@ -293,14 +293,14 @@ export function TriageBulkOperations({
                       )}
 
                       <div className="flex items-center gap-4 text-sm text-gray-500">
-                        <span>Affects: {plan.affected_count} vulnerabilities</span>
+                        <span>Affects: {plan.actual_count || plan.estimated_count || 0} vulnerabilities</span>
                         {plan.executed_at && (
                           <span>Executed: {formatDate(plan.executed_at)}</span>
                         )}
                       </div>
 
                       {/* Expandable Filters */}
-                      {plan.criteria && (
+                      {plan.filters && (
                         <button
                           onClick={() => togglePlanExpanded(plan.id!)}
                           className="mt-2 text-sm text-gray-600 hover:text-gray-800 flex items-center gap-1"
@@ -310,17 +310,17 @@ export function TriageBulkOperations({
                         </button>
                       )}
 
-                      {isExpanded && plan.criteria && (
+                      {isExpanded && plan.filters && (
                         <div className="mt-2 p-3 bg-gray-50 rounded text-sm">
                           <pre className="text-xs text-gray-600">
-                            {JSON.stringify(plan.criteria, null, 2)}
+                            {JSON.stringify(plan.filters, null, 2)}
                           </pre>
                         </div>
                       )}
                     </div>
 
                     <div className="flex gap-2 ml-4">
-                      {!plan.executed && (
+                      {plan.status !== 'executed' && (
                         <Button
                           size="sm"
                           onClick={() => onExecutePlan(plan.id!)}
@@ -330,7 +330,7 @@ export function TriageBulkOperations({
                           Execute
                         </Button>
                       )}
-                      {onDeletePlan && !plan.executed && (
+                      {onDeletePlan && plan.status !== 'executed' && (
                         <Button
                           size="sm"
                           variant="outline"
