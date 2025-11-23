@@ -290,26 +290,29 @@ export class TriageRepository extends BaseRepository {
       INSERT INTO triage_preparations (
         session_id,
         vulnerability_id,
-        reason,
-        priority,
-        suggested_action,
-        created_at,
-        updated_at
+        prep_notes,
+        priority_flag,
+        preliminary_decision,
+        prep_status,
+        prep_by,
+        prep_at
       )
-      VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
       ON CONFLICT (session_id, vulnerability_id) DO UPDATE
-      SET reason = EXCLUDED.reason,
-          priority = EXCLUDED.priority,
-          suggested_action = EXCLUDED.suggested_action,
-          updated_at = NOW()
+      SET prep_notes = EXCLUDED.prep_notes,
+          priority_flag = EXCLUDED.priority_flag,
+          preliminary_decision = EXCLUDED.preliminary_decision,
+          prep_at = NOW()
       RETURNING id
       `,
       [
         prep.triage_session_id,
         prep.vulnerability_id,
-        prep.reason,
-        prep.priority,
-        prep.suggested_action
+        prep.reason || '',
+        prep.priority || 'medium',
+        prep.suggested_action,
+        'pending',
+        'System'
       ]
     );
 
@@ -337,9 +340,9 @@ export class TriageRepository extends BaseRepository {
         v.primary_url
       FROM triage_preparations tp
       JOIN vulnerabilities v ON tp.vulnerability_id = v.id
-      WHERE tp.triage_session_id = $1
+      WHERE tp.session_id = $1
       ORDER BY
-        CASE tp.priority
+        CASE tp.priority_flag
           WHEN 'critical' THEN 1
           WHEN 'high' THEN 2
           WHEN 'medium' THEN 3
@@ -347,7 +350,7 @@ export class TriageRepository extends BaseRepository {
           ELSE 5
         END,
         v.severity,
-        tp.created_at DESC
+        tp.prep_at DESC
       `,
       [sessionId]
     );
@@ -375,22 +378,29 @@ export class TriageRepository extends BaseRepository {
       `
       INSERT INTO triage_bulk_plans (
         session_id,
-        action_type,
-        criteria,
-        affected_count,
-        executed,
-        created_at,
-        updated_at
+        name,
+        description,
+        action,
+        filters,
+        metadata,
+        estimated_count,
+        status,
+        created_during_prep,
+        created_at
       )
-      VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
       RETURNING id
       `,
       [
         plan.triage_session_id,
-        plan.action_type,
-        JSON.stringify(plan.criteria),
+        plan.action_type || 'bulk_action',
+        'Bulk operation',
+        plan.action_type || 'update',
+        JSON.stringify(plan.criteria || {}),
+        JSON.stringify({}),
         plan.affected_count || 0,
-        false
+        'planned',
+        true
       ]
     );
 
@@ -410,7 +420,7 @@ export class TriageRepository extends BaseRepository {
       `
       SELECT *
       FROM triage_bulk_plans
-      WHERE triage_session_id = $1
+      WHERE session_id = $1
       ORDER BY created_at DESC
       `,
       [sessionId]
