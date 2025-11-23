@@ -233,4 +233,21 @@ export class ScanRepository extends BaseRepository {
 
     return result.map(r => r.namespace);
   }
+
+  /**
+   * Get all namespaces from workloads
+   */
+  async getNamespaces(): Promise<string[]> {
+    const result = await this.queryMany<{ namespace: string }>(
+      `
+      SELECT DISTINCT namespace
+      FROM workloads
+      WHERE namespace IS NOT NULL
+      ORDER BY namespace ASC
+      `,
+      []
+    );
+
+    return result.map(r => r.namespace);
+  }
 }

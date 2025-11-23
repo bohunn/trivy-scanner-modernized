@@ -9,6 +9,8 @@ import { VulnerabilityRepository } from './VulnerabilityRepository';
 import { CommentRepository } from './CommentRepository';
 import { ScanRepository } from './ScanRepository';
 import { TriageRepository } from './TriageRepository';
+import { RemediationRepository } from './RemediationRepository';
+import { EscalationRepository } from './EscalationRepository';
 import { MetricsService } from '../services/MetricsService';
 
 // Create a shared pool instance
@@ -26,6 +28,8 @@ export const vulnerabilityRepository = new VulnerabilityRepository(pool);
 export const commentRepository = new CommentRepository(pool);
 export const scanRepository = new ScanRepository(pool);
 export const triageRepository = new TriageRepository(pool);
+export const remediationRepository = new RemediationRepository(pool);
+export const escalationRepository = new EscalationRepository(pool);
 export const metricsService = new MetricsService(pool);
 
 // Export types
@@ -35,6 +39,8 @@ export {
   CommentRepository,
   ScanRepository,
   TriageRepository,
+  RemediationRepository,
+  EscalationRepository,
   MetricsService
 };
 

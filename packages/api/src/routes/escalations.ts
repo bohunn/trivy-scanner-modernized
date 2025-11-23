@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { ApiDatabase } from '../models/database';
+import { escalationRepository } from '../repositories';
 import {
   escalationSchema,
   idParamSchema,
@@ -9,12 +9,11 @@ import {
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
 
 const router = Router();
-const db = new ApiDatabase();
 
 router.get(
   '/',
   asyncHandler(async (req: any, res: any) => {
-    const escalations = await db.getEscalations();
+    const escalations = await escalationRepository.getEscalations();
     res.json(escalations);
   })
 );
@@ -31,7 +30,7 @@ router.post(
       status: 'pending' as const,
     };
 
-    const escalationId = await db.createEscalation(escalationData);
+    const escalationId = await escalationRepository.createEscalation(escalationData);
     res.status(201).json({ id: escalationId, message: 'Escalation created successfully' });
   })
 );
@@ -57,7 +56,7 @@ router.patch(
       return res.status(400).json({ error: 'No valid fields to update' });
     }
 
-    const success = await db.updateEscalation(parseInt(req.params.id), updates);
+    const success = await escalationRepository.updateEscalation(parseInt(req.params.id), updates);
 
     if (!success) {
       throw new NotFoundError('Escalation not found');
