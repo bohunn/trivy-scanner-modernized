@@ -1,5 +1,6 @@
 import { BaseRepository } from './BaseRepository';
 import { Escalation, Vulnerability } from '@trivy-scanner/types';
+import { SqlParams, SqlParam } from '../types/express';
 import logger from '../utils/logger';
 
 export class EscalationRepository extends BaseRepository {
@@ -29,7 +30,7 @@ export class EscalationRepository extends BaseRepository {
     const limitClause = filters?.limit ? `LIMIT $${paramIndex++}` : '';
     if (filters?.limit) params.push(filters.limit);
 
-    const escalations = await this.queryMany<Escalation & { vulnerability?: Vulnerability }>(
+    const escalations = await this.queryMany<Escalation & Vulnerability>(
       `
       SELECT
         e.*,
@@ -159,7 +160,7 @@ export class EscalationRepository extends BaseRepository {
     for (const field of allowedFields) {
       if (updates[field as keyof Escalation] !== undefined) {
         updateFields.push(`${field} = $${paramIndex++}`);
-        params.push(updates[field as keyof Escalation]);
+        params.push(updates[field as keyof Escalation] as SqlParam);
       }
     }
 

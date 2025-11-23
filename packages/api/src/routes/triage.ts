@@ -263,9 +263,8 @@ router.post(
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const planId = parseInt(req.params.planId);
-    const { executedBy } = req.body;
 
-    const affectedCount = await triageRepository.executeBulkPlan(planId, executedBy || 'System');
+    const affectedCount = await triageRepository.executeBulkPlan(planId);
     res.json({ affected: affectedCount, message: 'Bulk plan executed' });
   })
 );

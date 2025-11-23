@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Vulnerability, TriagePreparation as TriagePreparationType } from '../../types';
-import { SEVERITY_COLORS, PRIORITY_COLORS } from '../../constants/colors';
+import { SEVERITY_COLORS } from '../../constants/colors';
 import { formatRelativeTime } from '../../utils';
 
 interface GroupedVulnerability {
@@ -30,7 +30,6 @@ export function TriagePreparation({
   vulnerabilities,
   preparations,
   isLoading,
-  sessionId,
   selectedSeverities,
   onToggleSeverity,
   onAddToSession,
@@ -58,10 +57,6 @@ export function TriagePreparation({
 
   const getSeverityColor = (severity: string) => {
     return SEVERITY_COLORS[severity as keyof typeof SEVERITY_COLORS] || SEVERITY_COLORS.UNKNOWN;
-  };
-
-  const getPriorityColor = (priority: string) => {
-    return PRIORITY_COLORS[priority as keyof typeof PRIORITY_COLORS] || PRIORITY_COLORS.low;
   };
 
   if (isLoading) {

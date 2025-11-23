@@ -67,7 +67,7 @@ export const vulnerabilityListSchema = Joi.object({
       Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')),
       Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')
     )
-    .custom((value, helpers) => {
+    .custom((value) => {
       // Always return as array for SQL ANY() operator
       if (value === undefined) return value;
       return Array.isArray(value) ? value : [value];
@@ -77,7 +77,7 @@ export const vulnerabilityListSchema = Joi.object({
       Joi.array().items(Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')),
       Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')
     )
-    .custom((value, helpers) => {
+    .custom((value) => {
       // Always return as array for SQL ANY() operator
       if (value === undefined) return value;
       return Array.isArray(value) ? value : [value];

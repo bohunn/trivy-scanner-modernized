@@ -5,7 +5,7 @@ import {
   VulnerabilityTrend,
   SLAMetrics
 } from '@trivy-scanner/types';
-import logger from '../utils/logger';
+import { SqlParams } from '../types/express';
 
 export class MetricsService extends BaseRepository {
   constructor(pool?: Pool) {

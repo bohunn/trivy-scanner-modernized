@@ -119,3 +119,7 @@ database/migrations/*_safe.sql
 
 # CSV files
 *.csv
+
+# Internal documentation and planning
+docs/tasks/
+docs/architecture/

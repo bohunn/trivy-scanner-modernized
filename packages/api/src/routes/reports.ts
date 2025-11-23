@@ -37,9 +37,7 @@ const complianceQuerySchema = Joi.object({
 router.get(
   '/executive-summary',
   validateQuery(reportQuerySchema),
-  asyncHandler(async (req: any, res: any) => {
-    const { start_date, end_date, namespace } = req.query;
-
+  asyncHandler(async (_req: any, res: any) => {
     const report = await metricsService.getExecutiveSummaryReport();
 
     res.json(report);
@@ -132,9 +130,7 @@ router.get(
 router.get(
   '/compliance',
   validateQuery(complianceQuerySchema),
-  asyncHandler(async (req: any, res: any) => {
-    const { framework, namespace } = req.query;
-
+  asyncHandler(async (_req: any, res: any) => {
     const report = await metricsService.getComplianceReport();
 
     res.json(report);

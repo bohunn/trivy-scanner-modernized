@@ -2,20 +2,16 @@ import { Pool, PoolClient } from 'pg';
 import { SqlParams } from '../types/express';
 import { BaseRepository } from '../repositories/BaseRepository';
 import logger from '../utils/logger';
-import { Scan, Workload, Vulnerability, SeverityLevel, WorkloadKind, fromISOString } from '@trivy-scanner/types';
+import { Scan, Workload, Vulnerability } from '@trivy-scanner/types';
 
 // Internal types that match the API input (dates as strings)
-interface ScanData extends Omit<Scan, 'id' | 'created_at' | 'updated_at'> {
-  // Dates come as strings from API
-}
+type ScanData = Omit<Scan, 'id' | 'created_at' | 'updated_at'>;
 
 interface WorkloadData extends Omit<Workload, 'id' | 'scan_id' | 'last_scan_id' | 'updated_at'> {
   vulnerabilities: VulnerabilityData[];
 }
 
-interface VulnerabilityData extends Omit<Vulnerability, 'id' | 'affected_workloads'> {
-  // Dates come as strings from API
-}
+type VulnerabilityData = Omit<Vulnerability, 'id' | 'affected_workloads'>;
 
 export class ScanIngestionService extends BaseRepository {
   constructor(pool?: Pool) {
@@ -215,6 +211,6 @@ export class ScanIngestionService extends BaseRepository {
       params
     );
 
-    return result.rowCount;
+    return result.rowCount ?? 0;
   }
 }

@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { TriageSessionManager } from '../components/triage/TriageSessionManager';
 import { TriagePreparation } from '../components/triage/TriagePreparation';
 import { TriageBulkOperations } from '../components/triage/TriageBulkOperations';

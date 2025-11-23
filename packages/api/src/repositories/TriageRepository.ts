@@ -3,10 +3,9 @@ import {
   TriageSession,
   TriageDecision,
   TriagePreparation,
-  TriageBulkPlan,
-  Vulnerability,
-  Remediation
+  BulkPlan as TriageBulkPlan
 } from '@trivy-scanner/types';
+import { SqlParams, SqlParam } from '../types/express';
 import logger from '../utils/logger';
 
 export class TriageRepository extends BaseRepository {
@@ -127,7 +126,7 @@ export class TriageRepository extends BaseRepository {
     for (const field of allowedFields) {
       if (updates[field as keyof TriageSession] !== undefined) {
         updateFields.push(`${field} = $${paramIndex++}`);
-        params.push(updates[field as keyof TriageSession]);
+        params.push(updates[field as keyof TriageSession] as SqlParam);
       }
     }
 
@@ -191,7 +190,7 @@ export class TriageRepository extends BaseRepository {
         [id]
       );
 
-      return deleteResult.rowCount > 0;
+      return (deleteResult.rowCount ?? 0) > 0;
     });
 
     if (result) {
@@ -423,7 +422,7 @@ export class TriageRepository extends BaseRepository {
   /**
    * Execute a bulk plan
    */
-  async executeBulkPlan(planId: number, executedBy: string): Promise<number> {
+  async executeBulkPlan(planId: number): Promise<number> {
     // Get the plan details
     const plan = await this.queryOne<TriageBulkPlan>(
       'SELECT * FROM triage_bulk_plans WHERE id = $1',
@@ -451,7 +450,7 @@ export class TriageRepository extends BaseRepository {
         [plan.action_type, criteria.severity]
       );
 
-      affectedCount = result.rowCount;
+      affectedCount = result.rowCount ?? 0;
     }
 
     // Mark plan as executed

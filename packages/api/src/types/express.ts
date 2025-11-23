@@ -1,14 +1,14 @@
 import { Request, Response } from 'express';
 
 // Base interfaces for typed requests
-export interface TypedRequest<TBody = any, TQuery = any, TParams = any> extends Request {
+export interface TypedRequest<TBody = any, TQuery = any, TParams = Record<string, any>> extends Omit<Request, 'body' | 'query' | 'params'> {
   body: TBody;
   query: TQuery;
   params: TParams;
 }
 
 export interface TypedResponse<TData = any> extends Response {
-  json: (data: TData) => TypedResponse<TData>;
+  json(data: TData): this;
 }
 
 // Common response types

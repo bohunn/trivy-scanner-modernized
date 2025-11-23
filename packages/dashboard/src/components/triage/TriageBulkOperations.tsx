@@ -24,7 +24,6 @@ interface TriageBulkOperationsProps {
 export function TriageBulkOperations({
   bulkPlans,
   isLoading,
-  sessionId,
   onCreatePlan,
   onExecutePlan,
   onDeletePlan

@@ -1,5 +1,6 @@
 import { BaseRepository } from './BaseRepository';
 import { Scan, Workload } from '@trivy-scanner/types';
+import { SqlParams } from '../types/express';
 import logger from '../utils/logger';
 
 export class ScanRepository extends BaseRepository {

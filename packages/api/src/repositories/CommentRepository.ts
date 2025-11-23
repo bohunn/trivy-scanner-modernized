@@ -1,5 +1,6 @@
 import { BaseRepository } from './BaseRepository';
 import { Comment } from '@trivy-scanner/types';
+import { SqlParams } from '../types/express';
 import logger from '../utils/logger';
 
 export class CommentRepository extends BaseRepository {
