@@ -53,7 +53,7 @@ export class TriageRepository extends BaseRepository {
       FROM triage_decisions td
       JOIN vulnerabilities v ON td.vulnerability_id = v.id
       LEFT JOIN remediations r ON td.id = r.triage_decision_id
-      WHERE td.triage_session_id = $1
+      WHERE td.session_id = $1
       ORDER BY td.created_at DESC
       `,
       [id]
@@ -180,9 +180,9 @@ export class TriageRepository extends BaseRepository {
   async deleteTriageSession(id: number): Promise<boolean> {
     const result = await this.transaction(async (client) => {
       // Delete related data first
-      await client.query('DELETE FROM triage_preparations WHERE triage_session_id = $1', [id]);
-      await client.query('DELETE FROM triage_decisions WHERE triage_session_id = $1', [id]);
-      await client.query('DELETE FROM triage_bulk_plans WHERE triage_session_id = $1', [id]);
+      await client.query('DELETE FROM triage_preparations WHERE session_id = $1', [id]);
+      await client.query('DELETE FROM triage_decisions WHERE session_id = $1', [id]);
+      await client.query('DELETE FROM triage_bulk_plans WHERE session_id = $1', [id]);
 
       // Delete the session
       const deleteResult = await client.query(
@@ -207,7 +207,7 @@ export class TriageRepository extends BaseRepository {
     const result = await this.queryOne<{ id: number }>(
       `
       INSERT INTO triage_decisions (
-        triage_session_id,
+        session_id,
         vulnerability_id,
         status,
         notes,
@@ -218,7 +218,7 @@ export class TriageRepository extends BaseRepository {
         updated_at
       )
       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
-      ON CONFLICT (triage_session_id, vulnerability_id)
+      ON CONFLICT (session_id, vulnerability_id)
       DO UPDATE SET
         status = EXCLUDED.status,
         notes = EXCLUDED.notes,
@@ -272,7 +272,7 @@ export class TriageRepository extends BaseRepository {
       FROM triage_decisions td
       JOIN vulnerabilities v ON td.vulnerability_id = v.id
       LEFT JOIN remediations r ON td.id = r.triage_decision_id
-      WHERE td.triage_session_id = $1
+      WHERE td.session_id = $1
       ORDER BY td.created_at DESC
       `,
       [sessionId]
@@ -288,7 +288,7 @@ export class TriageRepository extends BaseRepository {
     const result = await this.queryOne<{ id: number }>(
       `
       INSERT INTO triage_preparations (
-        triage_session_id,
+        session_id,
         vulnerability_id,
         reason,
         priority,
@@ -297,7 +297,7 @@ export class TriageRepository extends BaseRepository {
         updated_at
       )
       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-      ON CONFLICT (triage_session_id, vulnerability_id) DO UPDATE
+      ON CONFLICT (session_id, vulnerability_id) DO UPDATE
       SET reason = EXCLUDED.reason,
           priority = EXCLUDED.priority,
           suggested_action = EXCLUDED.suggested_action,
@@ -374,7 +374,7 @@ export class TriageRepository extends BaseRepository {
     const result = await this.queryOne<{ id: number }>(
       `
       INSERT INTO triage_bulk_plans (
-        triage_session_id,
+        session_id,
         action_type,
         criteria,
         affected_count,
