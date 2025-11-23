@@ -265,8 +265,10 @@ export class TriageRepository extends BaseRepository {
         td.*,
         v.cve_id,
         v.package_name,
+        v.package_version,
         v.severity,
         v.title,
+        v.fixed_version,
         r.id as remediation_id,
         r.status as remediation_status
       FROM triage_decisions td

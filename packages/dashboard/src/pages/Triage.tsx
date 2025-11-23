@@ -3,11 +3,13 @@ import { TriageSessionManager } from '../components/triage/TriageSessionManager'
 import { TriagePreparation } from '../components/triage/TriagePreparation';
 import { TriageDecisionMaker } from '../components/triage/TriageDecisionMaker';
 import { TriageBulkOperations } from '../components/triage/TriageBulkOperations';
+import { TriageSessionReview } from '../components/triage/TriageSessionReview';
 import {
   useTriageSessions,
   useTriageReport,
   useTriagePreparations,
   useTriageBulkPlans,
+  useTriageDecisions,
   useCreateTriageSession,
   useUpdateSessionStatus,
   useCreateTriagePreparation,
@@ -40,10 +42,14 @@ export function Triage() {
 
   const { data: preparations, isLoading: preparationsLoading } = useTriagePreparations(
     state.currentSession?.id,
-    !!state.currentSession && (state.currentSession.status === 'PREPARING' || state.currentSession.status === 'ACTIVE')
+    !!state.currentSession && (state.currentSession.status === 'PREPARING' || state.currentSession.status === 'ACTIVE' || state.currentSession.status === 'COMPLETED')
   );
 
   const { data: bulkPlans, isLoading: bulkPlansLoading } = useTriageBulkPlans(
+    state.currentSession?.id
+  );
+
+  const { data: decisions, isLoading: decisionsLoading } = useTriageDecisions(
     state.currentSession?.id
   );
 
@@ -288,14 +294,16 @@ export function Triage() {
                 />
               )}
 
-              {/* Bulk Operations */}
-              <TriageBulkOperations
-                bulkPlans={bulkPlans}
-                isLoading={bulkPlansLoading}
-                sessionId={state.currentSession.id}
-                onCreatePlan={handleCreateBulkPlan}
-                onExecutePlan={handleExecuteBulkPlan}
-              />
+              {/* Bulk Operations - Only show for active sessions */}
+              {state.currentSession.status !== 'COMPLETED' && (
+                <TriageBulkOperations
+                  bulkPlans={bulkPlans}
+                  isLoading={bulkPlansLoading}
+                  sessionId={state.currentSession.id}
+                  onCreatePlan={handleCreateBulkPlan}
+                  onExecutePlan={handleExecuteBulkPlan}
+                />
+              )}
 
               {/* Active Session - Decision Making */}
               {state.currentSession.status === 'ACTIVE' && (
@@ -304,6 +312,16 @@ export function Triage() {
                   isLoading={preparationsLoading}
                   sessionId={state.currentSession.id}
                   onMakeDecision={handleMakeDecision}
+                />
+              )}
+
+              {/* Completed Session - Review */}
+              {state.currentSession.status === 'COMPLETED' && (
+                <TriageSessionReview
+                  decisions={decisions as any}
+                  preparations={preparations as any}
+                  isLoadingDecisions={decisionsLoading}
+                  isLoadingPreparations={preparationsLoading}
                 />
               )}
             </>

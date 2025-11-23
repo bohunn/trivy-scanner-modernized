@@ -1,0 +1,265 @@
+import { AlertTriangle, Shield, MessageSquare, User, Calendar, FileText } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
+import { Badge } from '../ui/Badge';
+import { SEVERITY_COLORS } from '../../constants/colors';
+import { formatDate } from '../../utils';
+
+interface TriageDecision {
+  id: number;
+  session_id: number;
+  vulnerability_id: number;
+  status: 'accepted_risk' | 'false_positive' | 'needs_remediation' | 'duplicate';
+  notes?: string;
+  assigned_to?: string;
+  target_date?: string;
+  priority?: string;
+  created_at: string;
+  updated_at: string;
+  // Joined data from vulnerability
+  cve_id?: string;
+  package_name?: string;
+  package_version?: string;
+  severity?: string;
+  title?: string;
+  fixed_version?: string;
+}
+
+interface TriageSessionReviewProps {
+  decisions: TriageDecision[] | undefined;
+  preparations: any[] | undefined;
+  isLoadingDecisions: boolean;
+  isLoadingPreparations: boolean;
+}
+
+export function TriageSessionReview({
+  decisions,
+  preparations,
+  isLoadingDecisions,
+  isLoadingPreparations
+}: TriageSessionReviewProps) {
+  const getSeverityColor = (severity: string) => {
+    return SEVERITY_COLORS[severity as keyof typeof SEVERITY_COLORS] || SEVERITY_COLORS.UNKNOWN;
+  };
+
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case 'accepted_risk':
+        return 'Accepted Risk';
+      case 'false_positive':
+        return 'False Positive';
+      case 'needs_remediation':
+        return 'Needs Remediation';
+      case 'duplicate':
+        return 'Duplicate';
+      default:
+        return status;
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'accepted_risk':
+        return 'bg-yellow-100 text-yellow-800 border-yellow-300';
+      case 'false_positive':
+        return 'bg-gray-100 text-gray-800 border-gray-300';
+      case 'needs_remediation':
+        return 'bg-green-100 text-green-800 border-green-300';
+      case 'duplicate':
+        return 'bg-purple-100 text-purple-800 border-purple-300';
+      default:
+        return 'bg-gray-100 text-gray-800 border-gray-300';
+    }
+  };
+
+  if (isLoadingDecisions || isLoadingPreparations) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-8">
+          <div className="text-gray-500">Loading session details...</div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const totalDecisions = decisions?.length || 0;
+  const remediationCount = decisions?.filter(d => d.status === 'needs_remediation').length || 0;
+  const acceptedRiskCount = decisions?.filter(d => d.status === 'accepted_risk').length || 0;
+  const falsePositiveCount = decisions?.filter(d => d.status === 'false_positive').length || 0;
+  const duplicateCount = decisions?.filter(d => d.status === 'duplicate').length || 0;
+
+  // Group decisions by status for organized display
+  const groupedDecisions = {
+    needs_remediation: decisions?.filter(d => d.status === 'needs_remediation') || [],
+    accepted_risk: decisions?.filter(d => d.status === 'accepted_risk') || [],
+    false_positive: decisions?.filter(d => d.status === 'false_positive') || [],
+    duplicate: decisions?.filter(d => d.status === 'duplicate') || []
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Summary Stats */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Shield className="w-5 h-5" />
+            Session Review Summary
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-5 gap-4">
+            <div className="text-center">
+              <div className="text-2xl font-bold text-gray-900">{totalDecisions}</div>
+              <div className="text-sm text-gray-500">Total Decisions</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-bold text-green-600">{remediationCount}</div>
+              <div className="text-sm text-gray-500">Need Remediation</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-bold text-yellow-600">{acceptedRiskCount}</div>
+              <div className="text-sm text-gray-500">Accepted Risk</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-bold text-gray-600">{falsePositiveCount}</div>
+              <div className="text-sm text-gray-500">False Positives</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-bold text-purple-600">{duplicateCount}</div>
+              <div className="text-sm text-gray-500">Duplicates</div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Decisions by Status */}
+      {Object.entries(groupedDecisions).map(([status, statusDecisions]) => {
+        if (statusDecisions.length === 0) return null;
+
+        return (
+          <Card key={status}>
+            <CardHeader>
+              <CardTitle className="text-lg">
+                <Badge variant="info" className={`text-xs ${getStatusColor(status)}`}>
+                  {getStatusLabel(status)} ({statusDecisions.length})
+                </Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {statusDecisions.map((decision) => {
+                  // Find matching preparation for additional context
+                  const preparation = preparations?.find(p => p.vulnerability_id === decision.vulnerability_id);
+
+                  return (
+                    <div key={decision.id} className="border rounded-lg p-4 space-y-3">
+                      {/* Vulnerability Info */}
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-3">
+                          <Badge
+                            variant="info"
+                            className={`text-xs ${getSeverityColor(decision.severity || 'UNKNOWN').tailwind}`}
+                          >
+                            {decision.severity}
+                          </Badge>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h4 className="font-medium text-gray-900">
+                                {decision.cve_id || 'Unknown CVE'}
+                              </h4>
+                            </div>
+                            <p className="text-sm text-gray-600 mt-1">
+                              {decision.package_name}
+                              {decision.package_version && ` v${decision.package_version}`}
+                              {decision.fixed_version && (
+                                <span className="text-green-600 ml-2">
+                                  (Fix: v{decision.fixed_version})
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          {formatDate(decision.created_at)}
+                        </div>
+                      </div>
+
+                      {decision.title && (
+                        <p className="text-sm text-gray-700">{decision.title}</p>
+                      )}
+
+                      {/* Decision Details */}
+                      {decision.status === 'needs_remediation' && (
+                        <div className="bg-green-50 border border-green-200 rounded p-3 space-y-2">
+                          <div className="grid grid-cols-3 gap-3 text-sm">
+                            {decision.assigned_to && (
+                              <div className="flex items-center gap-1">
+                                <User className="w-3 h-3 text-green-600" />
+                                <span className="text-gray-700">Assigned to: {decision.assigned_to}</span>
+                              </div>
+                            )}
+                            {decision.target_date && (
+                              <div className="flex items-center gap-1">
+                                <Calendar className="w-3 h-3 text-green-600" />
+                                <span className="text-gray-700">Target: {formatDate(decision.target_date)}</span>
+                              </div>
+                            )}
+                            {decision.priority && (
+                              <div>
+                                <Badge variant="info" className="text-xs">
+                                  Priority: {decision.priority}
+                                </Badge>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Notes */}
+                      {decision.notes && (
+                        <div className="bg-blue-50 border border-blue-200 rounded p-3">
+                          <div className="flex items-start gap-2">
+                            <MessageSquare className="w-4 h-4 text-blue-600 mt-0.5" />
+                            <div>
+                              <p className="text-xs font-medium text-blue-800 mb-1">Decision Notes:</p>
+                              <p className="text-sm text-blue-700">{decision.notes}</p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Preparation Notes if available */}
+                      {preparation?.prep_notes && (
+                        <div className="bg-gray-50 border border-gray-200 rounded p-3">
+                          <div className="flex items-start gap-2">
+                            <FileText className="w-4 h-4 text-gray-600 mt-0.5" />
+                            <div>
+                              <p className="text-xs font-medium text-gray-700 mb-1">Preparation Notes:</p>
+                              <p className="text-sm text-gray-600">{preparation.prep_notes}</p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
+
+      {/* No Decisions Message */}
+      {(!decisions || decisions.length === 0) && (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <AlertTriangle className="h-12 w-12 text-yellow-400 mb-3" />
+            <h3 className="text-lg font-medium text-gray-900">No Decisions Recorded</h3>
+            <p className="mt-2 text-sm text-gray-500">
+              No decisions were made during this triage session.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
