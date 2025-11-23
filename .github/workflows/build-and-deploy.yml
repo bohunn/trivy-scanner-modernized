@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        package: [scanner, api, dashboard]
+        package: [types, scanner, api, dashboard]
       fail-fast: false
 
     steps:
@@ -33,11 +33,6 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
-    - name: Build types package first
-      run: |
-        echo "Building types package..."
-        npm run build:types || true
-
     - name: Run linting
       run: |
         if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"lint"' "packages/${{ matrix.package }}/package.json"; then
@@ -49,11 +44,16 @@ jobs:
 
     - name: Build package
       run: |
-        if [ "${{ matrix.package }}" = "types" ]; then
-          echo "Types package already built, skipping..."
-        elif [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"build"' "packages/${{ matrix.package }}/package.json"; then
+        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"build"' "packages/${{ matrix.package }}/package.json"; then
           echo "Building ${{ matrix.package }} package..."
-          npm run build:${{ matrix.package }} || (cd packages/${{ matrix.package }} && npm run build)
+          # For packages other than types, ensure types is built first
+          if [ "${{ matrix.package }}" != "types" ]; then
+            echo "Ensuring types package is built..."
+            npm run build:types || true
+          fi
+          # Build the current package
+          cd packages/${{ matrix.package }}
+          npm run build
         else
           echo "No build script found for ${{ matrix.package }}, skipping..."
         fi
