@@ -8,15 +8,21 @@ RUN apk add --no-cache \
 FROM base AS deps
 COPY package.json package-lock.json ./
 COPY packages/dashboard/package.json ./packages/dashboard/
+COPY packages/types/package.json ./packages/types/
 RUN npm ci --only=production && npm cache clean --force
 
 FROM base AS build
 COPY package.json package-lock.json ./
 COPY packages/dashboard/package.json ./packages/dashboard/
+COPY packages/types/package.json ./packages/types/
 RUN npm ci
 
+COPY tsconfig.json ./
+# Copy types package (needed for TypeScript compilation)
+COPY packages/types/ ./packages/types/
+# Copy dashboard source
 COPY packages/dashboard/ ./packages/dashboard/
-RUN npm run build:dashboard
+RUN cd packages/dashboard && npm run build
 
 FROM nginx:alpine AS runtime
 

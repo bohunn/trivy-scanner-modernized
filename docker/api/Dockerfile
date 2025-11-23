@@ -9,16 +9,21 @@ RUN apk add --no-cache \
 FROM base AS deps
 COPY package.json package-lock.json ./
 COPY packages/api/package.json ./packages/api/
+COPY packages/types/package.json ./packages/types/
 RUN npm ci --only=production && npm cache clean --force
 
 FROM base AS build
 COPY package.json package-lock.json ./
 COPY packages/api/package.json ./packages/api/
+COPY packages/types/package.json ./packages/types/
 RUN npm ci
 
 COPY tsconfig.json ./
+# Copy types package (needed for TypeScript compilation)
+COPY packages/types/ ./packages/types/
+# Copy API source
 COPY packages/api/ ./packages/api/
-RUN npm run build:api
+RUN cd packages/api && npx tsc --build
 
 FROM base AS runtime
 RUN addgroup -g 1001 -S nodejs

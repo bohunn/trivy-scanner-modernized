@@ -19,17 +19,22 @@ RUN curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/s
 FROM base AS deps
 COPY package.json package-lock.json ./
 COPY packages/scanner/package.json ./packages/scanner/
+COPY packages/types/package.json ./packages/types/
 RUN npm ci --only=production && npm cache clean --force
 
 FROM base AS build
 COPY package.json package-lock.json ./
 COPY packages/scanner/package.json ./packages/scanner/
+COPY packages/types/package.json ./packages/types/
 RUN npm ci
 
 COPY tsconfig.json ./
+# Copy types package (needed for TypeScript compilation)
+COPY packages/types/ ./packages/types/
+# Copy scanner source
 COPY packages/scanner/src ./packages/scanner/src
 COPY packages/scanner/tsconfig.json ./packages/scanner/
-RUN cd packages/scanner && pwd && ls -la && npx tsc && echo "Build completed" && ls -la
+RUN cd packages/scanner && npx tsc --build && echo "Build completed" && ls -la dist/
 
 FROM base AS runtime
 RUN addgroup -g 1001 -S nodejs
