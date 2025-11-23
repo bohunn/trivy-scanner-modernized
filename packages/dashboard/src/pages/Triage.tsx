@@ -104,15 +104,17 @@ export function Triage() {
     if (!state.currentSession) return;
 
     const prepData = {
-      triage_session_id: state.currentSession.id,
+      session_id: state.currentSession.id,
       vulnerability_id: vulnerability.id!,
-      reason: notes,
-      priority: priority as 'low' | 'medium' | 'high' | 'critical' | undefined,
-      suggested_action: undefined
+      prep_status: 'pending',
+      prep_notes: notes,
+      preliminary_decision: undefined,
+      priority_flag: priority,
+      prep_by: state.prepLead || 'System'
     };
 
     createPreparationMutation.mutate(prepData);
-  }, [state.currentSession, createPreparationMutation]);
+  }, [state.currentSession, state.prepLead, createPreparationMutation]);
 
   const handleToggleSeverity = useCallback((severity: string) => {
     dispatch({ type: 'TOGGLE_SEVERITY', payload: severity });
@@ -126,7 +128,7 @@ export function Triage() {
     if (!state.currentSession) return;
 
     createBulkPlanMutation.mutate({
-      triage_session_id: state.currentSession.id,
+      session_id: state.currentSession.id,
       ...plan
     });
   }, [state.currentSession, createBulkPlanMutation]);
