@@ -207,7 +207,13 @@ router.get(
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
     const decisions = await triageRepository.getTriageDecisions(sessionId);
-    res.json(decisions);
+    // Map 'decision' field to 'status' to match frontend expectations
+    const mappedDecisions = decisions.map((d: any) => ({
+      ...d,
+      status: d.decision,
+      session_id: d.session_id || sessionId
+    }));
+    res.json(mappedDecisions);
   })
 );
 
