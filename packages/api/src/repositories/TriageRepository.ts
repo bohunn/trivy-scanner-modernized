@@ -114,7 +114,7 @@ export class TriageRepository extends BaseRepository {
    */
   async updateTriageSession(id: number, updates: Partial<TriageSession>): Promise<boolean> {
     const updateFields: string[] = [];
-    const params: any[] = [];
+    const params: SqlParams = [];
     let paramIndex = 1;
 
     const allowedFields = [

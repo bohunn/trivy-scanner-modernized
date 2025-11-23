@@ -1,42 +1,20 @@
 import { Pool, PoolClient } from 'pg';
+import { SqlParams } from '../types/express';
 import { BaseRepository } from '../repositories/BaseRepository';
 import logger from '../utils/logger';
+import { Scan, Workload, Vulnerability, SeverityLevel, WorkloadKind, fromISOString } from '@trivy-scanner/types';
 
-interface ScanData {
-  namespace: string;
-  scan_label: string;
-  status: 'running' | 'completed' | 'failed';
-  started_at: Date;
-  completed_at?: Date;
-  trivy_version?: string;
-  scan_config?: any;
+// Internal types that match the API input (dates as strings)
+interface ScanData extends Omit<Scan, 'id' | 'created_at' | 'updated_at'> {
+  // Dates come as strings from API
 }
 
-interface WorkloadData {
-  namespace: string;
-  name: string;
-  kind: 'Deployment' | 'StatefulSet' | 'Pod' | 'CronJob';
-  image_name?: string;
-  image_tag?: string;
-  image_created?: Date;
-  base_image_created?: Date;
-  created_at: Date;
+interface WorkloadData extends Omit<Workload, 'id' | 'scan_id' | 'last_scan_id' | 'updated_at'> {
   vulnerabilities: VulnerabilityData[];
 }
 
-interface VulnerabilityData {
-  cve_id: string;
-  package_name: string;
-  package_version?: string;
-  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
-  title?: string;
-  description?: string;
-  primary_url?: string;
-  published_date?: Date;
-  fixed_version?: string;
-  scanner_type: string;
-  first_detected: Date;
-  last_seen: Date;
+interface VulnerabilityData extends Omit<Vulnerability, 'id' | 'affected_workloads'> {
+  // Dates come as strings from API
 }
 
 export class ScanIngestionService extends BaseRepository {
@@ -216,7 +194,7 @@ export class ScanIngestionService extends BaseRepository {
     let whereClause = `WHERE vi.workload_id = $1
       AND vi.status = 'open'`;
 
-    const params: any[] = [workloadId];
+    const params: SqlParams = [workloadId];
 
     // Only add NOT IN clause if there are vulnerability IDs
     if (currentVulnerabilityIds.length > 0) {

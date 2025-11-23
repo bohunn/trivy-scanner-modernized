@@ -4,7 +4,10 @@ import { Pool } from 'pg';
 describe('ScanIngestionService', () => {
   let service: ScanIngestionService;
   let mockPool: jest.Mocked<Pool>;
-  let mockClient: any;
+  let mockClient: {
+    query: jest.Mock;
+    release: jest.Mock;
+  };
 
   beforeEach(() => {
     mockClient = {

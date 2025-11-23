@@ -79,7 +79,7 @@ export class ScanRepository extends BaseRepository {
     status: 'running' | 'completed' | 'failed',
     completedAt?: string
   ): Promise<boolean> {
-    const params: any[] = [status];
+    const params: SqlParams = [status];
     let query = 'UPDATE scans SET status = $1';
     let paramIndex = 2;
 

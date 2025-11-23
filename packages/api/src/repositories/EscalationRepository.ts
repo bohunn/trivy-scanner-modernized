@@ -12,7 +12,7 @@ export class EscalationRepository extends BaseRepository {
     limit?: number;
   }): Promise<(Escalation & { vulnerability?: Vulnerability })[]> {
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: SqlParams = [];
     let paramIndex = 1;
 
     if (filters?.status) {
@@ -146,7 +146,7 @@ export class EscalationRepository extends BaseRepository {
     updates: Partial<Escalation>
   ): Promise<boolean> {
     const updateFields: string[] = [];
-    const params: any[] = [];
+    const params: SqlParams = [];
     let paramIndex = 1;
 
     const allowedFields = [

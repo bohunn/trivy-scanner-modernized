@@ -259,7 +259,7 @@ export class MetricsService extends BaseRepository {
     namespaces?: string[];
   }): Promise<{ summary: any; vulnerabilities: any[] }> {
     const conditions: string[] = [];
-    const queryParams: any[] = [];
+    const queryParams: SqlParams = [];
     let paramIndex = 1;
 
     if (params.startDate) {
@@ -434,7 +434,7 @@ export class MetricsService extends BaseRepository {
     };
 
     const namespaceCondition = params.namespace ? 'AND w.namespace = $2' : '';
-    const queryParams: any[] = [params.days];
+    const queryParams: SqlParams = [params.days];
     if (params.namespace) {
       queryParams.push(params.namespace);
     }
@@ -479,7 +479,7 @@ export class MetricsService extends BaseRepository {
     endDate: Date;
   }): Promise<any> {
     const namespaceCondition = params.namespace ? 'AND w.namespace = $3' : '';
-    const queryParams: any[] = [params.startDate, params.endDate];
+    const queryParams: SqlParams = [params.startDate, params.endDate];
     if (params.namespace) {
       queryParams.push(params.namespace);
     }
@@ -544,7 +544,7 @@ export class MetricsService extends BaseRepository {
     endDate: Date;
   }): Promise<any> {
     const namespaceCondition = params.namespace ? 'AND w.namespace = $3' : '';
-    const queryParams: any[] = [params.startDate, params.endDate];
+    const queryParams: SqlParams = [params.startDate, params.endDate];
     if (params.namespace) {
       queryParams.push(params.namespace);
     }

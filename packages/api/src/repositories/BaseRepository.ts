@@ -1,5 +1,6 @@
 import { Pool, PoolClient, QueryResult } from 'pg';
 import logger from '../utils/logger';
+import { SqlParams } from '../types/express';
 
 /**
  * Base repository class providing common database operations
@@ -29,7 +30,7 @@ export abstract class BaseRepository {
   /**
    * Execute a query with automatic client management
    */
-  async query<T = any>(text: string, params?: any[]): Promise<QueryResult<T>> {
+  async query<T = unknown>(text: string, params?: SqlParams): Promise<QueryResult<T>> {
     const client = await this.getClient();
     try {
       const result = await client.query<T>(text, params);
@@ -45,7 +46,7 @@ export abstract class BaseRepository {
   /**
    * Execute a query and return the first row
    */
-  async queryOne<T = any>(text: string, params?: any[]): Promise<T | null> {
+  async queryOne<T = unknown>(text: string, params?: SqlParams): Promise<T | null> {
     const result = await this.query<T>(text, params);
     return result.rows[0] || null;
   }
@@ -53,7 +54,7 @@ export abstract class BaseRepository {
   /**
    * Execute a query and return all rows
    */
-  async queryMany<T = any>(text: string, params?: any[]): Promise<T[]> {
+  async queryMany<T = unknown>(text: string, params?: SqlParams): Promise<T[]> {
     const result = await this.query<T>(text, params);
     return result.rows;
   }
@@ -82,11 +83,11 @@ export abstract class BaseRepository {
    */
   protected buildWhereClause(filters: Record<string, any>, startIndex: number = 1): {
     whereClause: string;
-    params: any[];
+    params: SqlParams;
     nextIndex: number;
   } {
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: SqlParams = [];
     let currentIndex = startIndex;
 
     Object.entries(filters).forEach(([key, value]) => {
@@ -114,7 +115,7 @@ export abstract class BaseRepository {
    */
   protected buildPaginationClause(page: number, limit: number, currentIndex: number): {
     paginationClause: string;
-    params: any[];
+    params: SqlParams;
     nextIndex: number;
   } {
     const offset = (page - 1) * limit;

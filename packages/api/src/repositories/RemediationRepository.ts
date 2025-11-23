@@ -13,7 +13,7 @@ export class RemediationRepository extends BaseRepository {
     limit?: number;
   }): Promise<Remediation[]> {
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: SqlParams = [];
     let paramIndex = 1;
 
     if (filters?.status) {
@@ -132,7 +132,7 @@ export class RemediationRepository extends BaseRepository {
    */
   async updateRemediation(id: number, updates: Partial<Remediation>): Promise<boolean> {
     const updateFields: string[] = [];
-    const params: any[] = [];
+    const params: SqlParams = [];
     let paramIndex = 1;
 
     const allowedFields = [
@@ -355,7 +355,7 @@ export class RemediationRepository extends BaseRepository {
     status: string,
     updatedBy?: string
   ): Promise<number> {
-    const params: any[] = [status, ids];
+    const params: SqlParams = [status, ids];
     let query = `
       UPDATE remediations
       SET status = $1,

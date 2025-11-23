@@ -73,7 +73,7 @@ export class CommentRepository extends BaseRepository {
     updates: { comment?: string; comment_type?: string }
   ): Promise<boolean> {
     const updateFields: string[] = [];
-    const params: any[] = [];
+    const params: SqlParams = [];
     let paramIndex = 1;
 
     if (updates.comment) {
