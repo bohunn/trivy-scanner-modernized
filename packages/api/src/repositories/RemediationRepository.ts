@@ -174,7 +174,7 @@ export class RemediationRepository extends BaseRepository {
       params
     );
 
-    if (result.rowCount > 0) {
+    if (this.getRowCount(result) > 0) {
       logger.info(`Updated remediation ${id}`);
 
       // If remediation is completed, update vulnerability status
@@ -196,7 +196,7 @@ export class RemediationRepository extends BaseRepository {
       }
     }
 
-    return result.rowCount > 0;
+    return this.getRowCount(result) > 0;
   }
 
   /**
@@ -208,11 +208,11 @@ export class RemediationRepository extends BaseRepository {
       [id]
     );
 
-    if (result.rowCount > 0) {
+    if (this.getRowCount(result) > 0) {
       logger.info(`Deleted remediation ${id}`);
     }
 
-    return result.rowCount > 0;
+    return this.getRowCount(result) > 0;
   }
 
   /**
@@ -374,10 +374,10 @@ export class RemediationRepository extends BaseRepository {
 
     const result = await this.query(query, params);
 
-    if (result.rowCount > 0) {
+    if (this.getRowCount(result) > 0) {
       logger.info(`Bulk updated ${result.rowCount} remediations to status: ${status}`);
     }
 
-    return result.rowCount;
+    return this.getRowCount(result);
   }
 }

@@ -178,11 +178,11 @@ export class EscalationRepository extends BaseRepository {
       params
     );
 
-    if (result.rowCount > 0) {
+    if (this.getRowCount(result) > 0) {
       logger.info(`Updated escalation ${id}`);
     }
 
-    return result.rowCount > 0;
+    return this.getRowCount(result) > 0;
   }
 
   /**
@@ -194,11 +194,11 @@ export class EscalationRepository extends BaseRepository {
       [id]
     );
 
-    if (result.rowCount > 0) {
+    if (this.getRowCount(result) > 0) {
       logger.info(`Deleted escalation ${id}`);
     }
 
-    return result.rowCount > 0;
+    return this.getRowCount(result) > 0;
   }
 
   /**
@@ -404,10 +404,10 @@ export class EscalationRepository extends BaseRepository {
       [id, resolvedBy || 'System']
     );
 
-    if (result.rowCount > 0) {
+    if (this.getRowCount(result) > 0) {
       logger.info(`Resolved escalation ${id}`);
     }
 
-    return result.rowCount > 0;
+    return this.getRowCount(result) > 0;
   }
 }

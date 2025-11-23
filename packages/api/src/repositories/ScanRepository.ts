@@ -93,7 +93,7 @@ export class ScanRepository extends BaseRepository {
     params.push(id);
 
     const result = await this.query(query, params);
-    return result.rowCount > 0;
+    return this.getRowCount(result) > 0;
   }
 
   /**
@@ -191,11 +191,11 @@ export class ScanRepository extends BaseRepository {
       [cutoffDate]
     );
 
-    if (result.rowCount > 0) {
+    if (this.getRowCount(result) > 0) {
       logger.info(`Deleted ${result.rowCount} old scans`);
     }
 
-    return result.rowCount;
+    return this.getRowCount(result);
   }
 
   /**

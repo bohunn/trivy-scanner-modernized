@@ -145,7 +145,7 @@ export class TriageRepository extends BaseRepository {
       params
     );
 
-    return result.rowCount > 0;
+    return this.getRowCount(result) > 0;
   }
 
   /**
@@ -365,7 +365,7 @@ export class TriageRepository extends BaseRepository {
       [id]
     );
 
-    return result.rowCount > 0;
+    return this.getRowCount(result) > 0;
   }
 
   /**

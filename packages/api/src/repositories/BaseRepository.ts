@@ -1,4 +1,4 @@
-import { Pool, PoolClient, QueryResult } from 'pg';
+import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 import logger from '../utils/logger';
 import { SqlParams } from '../types/express';
 
@@ -30,7 +30,7 @@ export abstract class BaseRepository {
   /**
    * Execute a query with automatic client management
    */
-  async query<T = unknown>(text: string, params?: SqlParams): Promise<QueryResult<T>> {
+  async query<T extends QueryResultRow = any>(text: string, params?: SqlParams): Promise<QueryResult<T>> {
     const client = await this.getClient();
     try {
       const result = await client.query<T>(text, params);
@@ -46,7 +46,7 @@ export abstract class BaseRepository {
   /**
    * Execute a query and return the first row
    */
-  async queryOne<T = unknown>(text: string, params?: SqlParams): Promise<T | null> {
+  async queryOne<T extends QueryResultRow = any>(text: string, params?: SqlParams): Promise<T | null> {
     const result = await this.query<T>(text, params);
     return result.rows[0] || null;
   }
@@ -54,9 +54,16 @@ export abstract class BaseRepository {
   /**
    * Execute a query and return all rows
    */
-  async queryMany<T = unknown>(text: string, params?: SqlParams): Promise<T[]> {
+  async queryMany<T extends QueryResultRow = any>(text: string, params?: SqlParams): Promise<T[]> {
     const result = await this.query<T>(text, params);
     return result.rows;
+  }
+
+  /**
+   * Get the row count from a query result safely
+   */
+  getRowCount(result: QueryResult): number {
+    return result.rowCount ?? 0;
   }
 
   /**

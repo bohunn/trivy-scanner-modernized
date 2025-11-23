@@ -28,7 +28,7 @@ router.get(
   '/:id',
   validateParams(idParamSchema),
   asyncHandler(async (req: TypedRequest<any, any, { id: string }>, res: TypedResponse) => {
-    const vulnerability = await vulnerabilityRepository.getVulnerabilityById(parseInt(req.params.id));
+    const vulnerability = await vulnerabilityRepository.getVulnerabilityById(parseInt(req.params.id!));
 
     if (!vulnerability) {
       throw new NotFoundError('Vulnerability not found');
@@ -42,10 +42,10 @@ router.patch(
   '/:id/status',
   validateParams(idParamSchema),
   validateBody(updateStatusSchema),
-  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse<SuccessResponse>) => {
+  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse) => {
     const { status } = req.body;
     const success = await vulnerabilityRepository.updateVulnerabilityStatus(
-      parseInt(req.params.id),
+      parseInt(req.params.id!),
       status
     );
 
@@ -60,9 +60,9 @@ router.patch(
 router.get(
   '/:id/triage-info',
   validateParams(idParamSchema),
-  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse<SuccessResponse>) => {
+  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse) => {
     const triageInfo = await vulnerabilityRepository.getVulnerabilityTriageInfo(
-      parseInt(req.params.id)
+      parseInt(req.params.id!)
     );
     res.json(triageInfo || {});
   })
@@ -72,8 +72,8 @@ router.get(
 router.get(
   '/:id/comments',
   validateParams(idParamSchema),
-  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse<SuccessResponse>) => {
-    const comments = await commentRepository.getVulnerabilityComments(parseInt(req.params.id));
+  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse) => {
+    const comments = await commentRepository.getVulnerabilityComments(parseInt(req.params.id!));
     res.json(comments);
   })
 );
@@ -82,9 +82,9 @@ router.post(
   '/:id/comments',
   validateParams(idParamSchema),
   validateBody(commentSchema),
-  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse<SuccessResponse>) => {
+  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse) => {
     const comment = {
-      vulnerability_id: parseInt(req.params.id),
+      vulnerability_id: parseInt(req.params.id!),
       author: req.body.author,
       comment: req.body.comment,
       comment_type: req.body.comment_type,
@@ -98,10 +98,10 @@ router.post(
 router.delete(
   '/:vulnerabilityId/comments/:commentId',
   validateParams(deleteCommentParamsSchema),
-  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse<SuccessResponse>) => {
+  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse) => {
     const success = await commentRepository.deleteComment(
-      parseInt(req.params.commentId),
-      parseInt(req.params.vulnerabilityId)
+      parseInt(req.params.commentId!),
+      parseInt(req.params.vulnerabilityId!)
     );
 
     if (!success) {
@@ -115,7 +115,7 @@ router.delete(
 // Auto-resolution endpoints
 router.post(
   '/auto-resolve',
-  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse<SuccessResponse>) => {
+  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse) => {
     const { gracePeriodDays = 30, dryRun = false } = req.body;
     const result = await vulnerabilityRepository.autoResolveVulnerabilities(
       gracePeriodDays,
@@ -128,9 +128,9 @@ router.post(
 router.post(
   '/:id/reopen',
   validateParams(idParamSchema),
-  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse<SuccessResponse>) => {
+  asyncHandler(async (req: TypedRequest<any, any, { id?: string; vulnerabilityId?: string; commentId?: string }>, res: TypedResponse) => {
     const success = await vulnerabilityRepository.reopenAutoResolvedVulnerability(
-      parseInt(req.params.id)
+      parseInt(req.params.id!)
     );
 
     if (!success) {

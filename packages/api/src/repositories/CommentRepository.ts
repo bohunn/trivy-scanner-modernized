@@ -56,7 +56,7 @@ export class CommentRepository extends BaseRepository {
       [commentId, vulnerabilityId]
     );
 
-    if (result.rowCount > 0) {
+    if (this.getRowCount(result) > 0) {
       logger.info(`Deleted comment ${commentId} from vulnerability ${vulnerabilityId}`);
       return true;
     }
@@ -101,7 +101,7 @@ export class CommentRepository extends BaseRepository {
       params
     );
 
-    return result.rowCount > 0;
+    return this.getRowCount(result) > 0;
   }
 
   /**

@@ -68,5 +68,5 @@ export interface DashboardParams {
 }
 
 // SQL parameter types
-export type SqlParam = string | number | boolean | Date | string[] | number[] | null;
+export type SqlParam = string | number | boolean | Date | string[] | number[] | null | undefined;
 export type SqlParams = SqlParam[];

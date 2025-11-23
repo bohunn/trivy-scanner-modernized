@@ -12,12 +12,20 @@ RUN apk add --no-cache \
 # Copy package files
 COPY package.json package-lock.json ./
 COPY packages/api/package.json ./packages/api/
+COPY packages/types/package.json ./packages/types/
+
+# Copy TypeScript configs first
+COPY tsconfig.json ./
+COPY packages/types/tsconfig.json ./packages/types/
+
+# Copy types source for building
+COPY packages/types/src/ ./packages/types/src/
 
 # Install all dependencies (including dev dependencies)
 RUN npm ci
 
-# Copy TypeScript config
-COPY tsconfig.json ./
+# Build types package
+RUN npm run build:types
 
 # Copy database and docker files (these don't change often)
 COPY database/ ./database/
