@@ -1,0 +1,541 @@
+import { BaseRepository } from './BaseRepository';
+import {
+  TriageSession,
+  TriageDecision,
+  TriagePreparation,
+  TriageBulkPlan,
+  Vulnerability,
+  Remediation
+} from '@trivy-scanner/types';
+import logger from '../utils/logger';
+
+export class TriageRepository extends BaseRepository {
+  /**
+   * Get all triage sessions
+   */
+  async getTriageSessions(): Promise<TriageSession[]> {
+    const sessions = await this.queryMany<TriageSession>(
+      `
+      SELECT *
+      FROM triage_sessions
+      ORDER BY session_date DESC
+      `,
+      []
+    );
+
+    return sessions;
+  }
+
+  /**
+   * Get triage session by ID with decisions
+   */
+  async getTriageSessionById(id: number): Promise<TriageSession | null> {
+    const session = await this.queryOne<TriageSession>(
+      'SELECT * FROM triage_sessions WHERE id = $1',
+      [id]
+    );
+
+    if (!session) {
+      return null;
+    }
+
+    // Get decisions for this session
+    const decisions = await this.queryMany<TriageDecision>(
+      `
+      SELECT
+        td.*,
+        v.cve_id,
+        v.package_name,
+        v.severity,
+        v.title,
+        r.id as remediation_id,
+        r.status as remediation_status,
+        r.priority as remediation_priority
+      FROM triage_decisions td
+      JOIN vulnerabilities v ON td.vulnerability_id = v.id
+      LEFT JOIN remediations r ON td.id = r.triage_decision_id
+      WHERE td.triage_session_id = $1
+      ORDER BY td.created_at DESC
+      `,
+      [id]
+    );
+
+    return {
+      ...session,
+      decisions,
+      decisions_count: decisions.length
+    };
+  }
+
+  /**
+   * Create a new triage session
+   */
+  async createTriageSession(session: Partial<TriageSession>): Promise<number> {
+    const result = await this.queryOne<{ id: number }>(
+      `
+      INSERT INTO triage_sessions (
+        session_date,
+        status,
+        attendees,
+        notes,
+        prep_lead,
+        prep_notes,
+        vulnerabilities_reviewed,
+        vulnerabilities_flagged,
+        bulk_operations_planned,
+        created_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+      RETURNING id
+      `,
+      [
+        session.session_date || new Date().toISOString(),
+        session.status || 'PREPARING',
+        session.attendees || [],
+        session.notes,
+        session.prep_lead,
+        session.prep_notes,
+        session.vulnerabilities_reviewed || 0,
+        session.vulnerabilities_flagged || 0,
+        session.bulk_operations_planned || 0
+      ]
+    );
+
+    if (!result) {
+      throw new Error('Failed to create triage session');
+    }
+
+    logger.info(`Created triage session ${result.id}`);
+    return result.id;
+  }
+
+  /**
+   * Update triage session
+   */
+  async updateTriageSession(id: number, updates: Partial<TriageSession>): Promise<boolean> {
+    const updateFields: string[] = [];
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    const allowedFields = [
+      'status', 'attendees', 'notes', 'prep_lead', 'prep_notes',
+      'vulnerabilities_reviewed', 'vulnerabilities_flagged',
+      'bulk_operations_planned', 'session_started_at',
+      'prep_completed_at', 'completed_at'
+    ];
+
+    for (const field of allowedFields) {
+      if (updates[field as keyof TriageSession] !== undefined) {
+        updateFields.push(`${field} = $${paramIndex++}`);
+        params.push(updates[field as keyof TriageSession]);
+      }
+    }
+
+    if (updateFields.length === 0) {
+      return false;
+    }
+
+    params.push(id);
+    const result = await this.query(
+      `
+      UPDATE triage_sessions
+      SET ${updateFields.join(', ')}
+      WHERE id = $${paramIndex}
+      `,
+      params
+    );
+
+    return result.rowCount > 0;
+  }
+
+  /**
+   * Update triage session status
+   */
+  async updateTriageSessionStatus(
+    id: number,
+    status: string,
+    user?: string
+  ): Promise<TriageSession | null> {
+    const updates: Record<string, any> = { status };
+
+    if (status === 'ACTIVE') {
+      updates.session_started_at = new Date().toISOString();
+    } else if (status === 'COMPLETED') {
+      updates.completed_at = new Date().toISOString();
+    } else if (status === 'PREPARING' && user) {
+      updates.prep_lead = user;
+    }
+
+    const success = await this.updateTriageSession(id, updates);
+
+    if (success) {
+      return this.getTriageSessionById(id);
+    }
+
+    return null;
+  }
+
+  /**
+   * Delete triage session
+   */
+  async deleteTriageSession(id: number): Promise<boolean> {
+    const result = await this.transaction(async (client) => {
+      // Delete related data first
+      await client.query('DELETE FROM triage_preparations WHERE triage_session_id = $1', [id]);
+      await client.query('DELETE FROM triage_decisions WHERE triage_session_id = $1', [id]);
+      await client.query('DELETE FROM triage_bulk_plans WHERE triage_session_id = $1', [id]);
+
+      // Delete the session
+      const deleteResult = await client.query(
+        'DELETE FROM triage_sessions WHERE id = $1',
+        [id]
+      );
+
+      return deleteResult.rowCount > 0;
+    });
+
+    if (result) {
+      logger.info(`Deleted triage session ${id}`);
+    }
+
+    return result;
+  }
+
+  /**
+   * Create triage decision
+   */
+  async createTriageDecision(decision: Partial<TriageDecision>): Promise<number> {
+    const result = await this.queryOne<{ id: number }>(
+      `
+      INSERT INTO triage_decisions (
+        triage_session_id,
+        vulnerability_id,
+        status,
+        notes,
+        assigned_to,
+        target_date,
+        priority,
+        created_at,
+        updated_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+      ON CONFLICT (triage_session_id, vulnerability_id)
+      DO UPDATE SET
+        status = EXCLUDED.status,
+        notes = EXCLUDED.notes,
+        assigned_to = EXCLUDED.assigned_to,
+        target_date = EXCLUDED.target_date,
+        priority = EXCLUDED.priority,
+        updated_at = NOW()
+      RETURNING id
+      `,
+      [
+        decision.triage_session_id,
+        decision.vulnerability_id,
+        decision.status,
+        decision.notes,
+        decision.assigned_to,
+        decision.target_date,
+        decision.priority
+      ]
+    );
+
+    if (!result) {
+      throw new Error('Failed to create triage decision');
+    }
+
+    // Update vulnerability status if needed
+    if (decision.status === 'needs_remediation') {
+      await this.query(
+        'UPDATE vulnerability_instances SET status = $1 WHERE vulnerability_id = $2',
+        ['triaged', decision.vulnerability_id]
+      );
+    }
+
+    logger.info(`Created triage decision ${result.id}`);
+    return result.id;
+  }
+
+  /**
+   * Get triage decisions for a session
+   */
+  async getTriageDecisions(sessionId: number): Promise<TriageDecision[]> {
+    const decisions = await this.queryMany<TriageDecision>(
+      `
+      SELECT
+        td.*,
+        v.cve_id,
+        v.package_name,
+        v.severity,
+        v.title,
+        r.id as remediation_id,
+        r.status as remediation_status
+      FROM triage_decisions td
+      JOIN vulnerabilities v ON td.vulnerability_id = v.id
+      LEFT JOIN remediations r ON td.id = r.triage_decision_id
+      WHERE td.triage_session_id = $1
+      ORDER BY td.created_at DESC
+      `,
+      [sessionId]
+    );
+
+    return decisions;
+  }
+
+  /**
+   * Create triage preparation
+   */
+  async createTriagePreparation(prep: Partial<TriagePreparation>): Promise<number> {
+    const result = await this.queryOne<{ id: number }>(
+      `
+      INSERT INTO triage_preparations (
+        triage_session_id,
+        vulnerability_id,
+        reason,
+        priority,
+        suggested_action,
+        created_at,
+        updated_at
+      )
+      VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+      ON CONFLICT (triage_session_id, vulnerability_id) DO UPDATE
+      SET reason = EXCLUDED.reason,
+          priority = EXCLUDED.priority,
+          suggested_action = EXCLUDED.suggested_action,
+          updated_at = NOW()
+      RETURNING id
+      `,
+      [
+        prep.triage_session_id,
+        prep.vulnerability_id,
+        prep.reason,
+        prep.priority,
+        prep.suggested_action
+      ]
+    );
+
+    if (!result) {
+      throw new Error('Failed to create triage preparation');
+    }
+
+    return result.id;
+  }
+
+  /**
+   * Get triage preparations for a session
+   */
+  async getTriagePreparations(sessionId: number): Promise<TriagePreparation[]> {
+    const preparations = await this.queryMany<TriagePreparation>(
+      `
+      SELECT
+        tp.*,
+        v.cve_id,
+        v.package_name,
+        v.severity,
+        v.title,
+        v.description,
+        v.fixed_version,
+        v.primary_url
+      FROM triage_preparations tp
+      JOIN vulnerabilities v ON tp.vulnerability_id = v.id
+      WHERE tp.triage_session_id = $1
+      ORDER BY
+        CASE tp.priority
+          WHEN 'critical' THEN 1
+          WHEN 'high' THEN 2
+          WHEN 'medium' THEN 3
+          WHEN 'low' THEN 4
+          ELSE 5
+        END,
+        v.severity,
+        tp.created_at DESC
+      `,
+      [sessionId]
+    );
+
+    return preparations;
+  }
+
+  /**
+   * Delete triage preparation
+   */
+  async deleteTriagePreparation(id: number): Promise<boolean> {
+    const result = await this.query(
+      'DELETE FROM triage_preparations WHERE id = $1',
+      [id]
+    );
+
+    return result.rowCount > 0;
+  }
+
+  /**
+   * Create triage bulk plan
+   */
+  async createTriageBulkPlan(plan: Partial<TriageBulkPlan>): Promise<number> {
+    const result = await this.queryOne<{ id: number }>(
+      `
+      INSERT INTO triage_bulk_plans (
+        triage_session_id,
+        action_type,
+        criteria,
+        affected_count,
+        executed,
+        created_at,
+        updated_at
+      )
+      VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+      RETURNING id
+      `,
+      [
+        plan.triage_session_id,
+        plan.action_type,
+        JSON.stringify(plan.criteria),
+        plan.affected_count || 0,
+        false
+      ]
+    );
+
+    if (!result) {
+      throw new Error('Failed to create triage bulk plan');
+    }
+
+    logger.info(`Created triage bulk plan ${result.id}`);
+    return result.id;
+  }
+
+  /**
+   * Get triage bulk plans for a session
+   */
+  async getTriageBulkPlans(sessionId: number): Promise<TriageBulkPlan[]> {
+    const plans = await this.queryMany<TriageBulkPlan>(
+      `
+      SELECT *
+      FROM triage_bulk_plans
+      WHERE triage_session_id = $1
+      ORDER BY created_at DESC
+      `,
+      [sessionId]
+    );
+
+    return plans;
+  }
+
+  /**
+   * Execute a bulk plan
+   */
+  async executeBulkPlan(planId: number, executedBy: string): Promise<number> {
+    // Get the plan details
+    const plan = await this.queryOne<TriageBulkPlan>(
+      'SELECT * FROM triage_bulk_plans WHERE id = $1',
+      [planId]
+    );
+
+    if (!plan || plan.executed) {
+      return 0;
+    }
+
+    // Build query based on criteria
+    const criteria = plan.criteria as any;
+    let affectedCount = 0;
+
+    // This is simplified - in reality, you'd need to build complex queries based on criteria
+    if (criteria.severity && criteria.severity.length > 0) {
+      const result = await this.query(
+        `
+        UPDATE vulnerability_instances vi
+        SET status = $1, updated_at = NOW()
+        FROM vulnerabilities v
+        WHERE vi.vulnerability_id = v.id
+          AND v.severity = ANY($2)
+        `,
+        [plan.action_type, criteria.severity]
+      );
+
+      affectedCount = result.rowCount;
+    }
+
+    // Mark plan as executed
+    await this.query(
+      `
+      UPDATE triage_bulk_plans
+      SET executed = true,
+          executed_at = NOW(),
+          affected_count = $2
+      WHERE id = $1
+      `,
+      [planId, affectedCount]
+    );
+
+    logger.info(`Executed bulk plan ${planId}, affected ${affectedCount} vulnerabilities`);
+    return affectedCount;
+  }
+
+  /**
+   * Get triage session metrics
+   */
+  async getTriageSessionMetrics(sessionId: number): Promise<any> {
+    const metrics = await this.queryOne(
+      `
+      SELECT
+        ts.id,
+        ts.status,
+        COUNT(DISTINCT td.id) as decisions_made,
+        COUNT(DISTINCT tp.id) as preparations_count,
+        COUNT(DISTINCT CASE WHEN td.status = 'needs_remediation' THEN td.id END) as needs_remediation,
+        COUNT(DISTINCT CASE WHEN td.status = 'accepted_risk' THEN td.id END) as accepted_risk,
+        COUNT(DISTINCT CASE WHEN td.status = 'false_positive' THEN td.id END) as false_positive,
+        COUNT(DISTINCT tbp.id) as bulk_plans_count,
+        COUNT(DISTINCT CASE WHEN tbp.executed = true THEN tbp.id END) as bulk_plans_executed
+      FROM triage_sessions ts
+      LEFT JOIN triage_decisions td ON ts.id = td.triage_session_id
+      LEFT JOIN triage_preparations tp ON ts.id = tp.triage_session_id
+      LEFT JOIN triage_bulk_plans tbp ON ts.id = tbp.triage_session_id
+      WHERE ts.id = $1
+      GROUP BY ts.id
+      `,
+      [sessionId]
+    );
+
+    return metrics;
+  }
+
+  /**
+   * Complete triage session
+   */
+  async completeTriageSession(sessionId: number): Promise<any> {
+    // Calculate session duration
+    const session = await this.queryOne<{ session_started_at: Date; prep_completed_at: Date }>(
+      'SELECT session_started_at, prep_completed_at FROM triage_sessions WHERE id = $1',
+      [sessionId]
+    );
+
+    if (!session) {
+      return null;
+    }
+
+    const now = new Date();
+    const sessionDuration = session.session_started_at
+      ? Math.floor((now.getTime() - new Date(session.session_started_at).getTime()) / 60000)
+      : null;
+
+    const prepDuration = session.prep_completed_at && session.session_started_at
+      ? Math.floor((new Date(session.session_started_at).getTime() - new Date(session.prep_completed_at).getTime()) / 60000)
+      : null;
+
+    // Update session with completion info
+    await this.query(
+      `
+      UPDATE triage_sessions
+      SET status = 'COMPLETED',
+          completed_at = NOW(),
+          session_duration_minutes = $2,
+          prep_duration_minutes = $3
+      WHERE id = $1
+      `,
+      [sessionId, sessionDuration, prepDuration]
+    );
+
+    // Get final metrics
+    return this.getTriageSessionMetrics(sessionId);
+  }
+}
