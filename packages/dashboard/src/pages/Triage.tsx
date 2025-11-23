@@ -102,10 +102,11 @@ export function Triage() {
       session_date: new Date().toISOString(),
       status: 'PREPARING',
       prep_lead: state.prepLead || 'System',
-      prep_notes: state.prepNotes,
-      attendees: state.attendees.filter(a => a),
-      notes: state.sessionNotes
+      prep_notes: state.prepNotes || '',
+      attendees: state.attendees.filter(a => a).length > 0 ? state.attendees.filter(a => a) : [],
+      notes: state.sessionNotes || ''
     };
+    console.log('Creating session with data:', sessionData);
     createSessionMutation.mutate(sessionData);
   }, [state, createSessionMutation]);
 

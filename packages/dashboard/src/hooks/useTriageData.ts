@@ -68,12 +68,19 @@ export function useCreateTriageSession(onSessionCreated?: (session: TriageSessio
     } as any),
     onSuccess: async (data) => {
       queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
-      if (onSessionCreated) {
-        const session = await triageService.getSessionById(data.id);
-        if (session.id !== undefined) {
-          onSessionCreated(session as TriageSession & { id: number });
+      if (onSessionCreated && data?.id) {
+        try {
+          const session = await triageService.getSessionById(data.id);
+          if (session && session.id) {
+            onSessionCreated(session as TriageSession & { id: number });
+          }
+        } catch (error) {
+          console.error('Failed to fetch created session:', error);
         }
       }
+    },
+    onError: (error: any) => {
+      console.error('Failed to create triage session:', error);
     }
   });
 }
