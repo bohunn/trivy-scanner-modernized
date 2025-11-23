@@ -2,7 +2,7 @@ name: Build, Test & Deploy
 
 on:
   push:
-    branches: [ main, feature/*, develop, release/* ]
+    branches: [ main, feature/*, develop, release/*, code-cleanup, '*-cleanup' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main, develop ]
