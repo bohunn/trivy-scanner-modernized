@@ -227,7 +227,7 @@ export function Escalations() {
                     {escalation.status === 'pending' && (
                       <Button
                         size="sm"
-                        onClick={() => handleStatusUpdate(escalation.id, 'acknowledged')}
+                        onClick={() => escalation.id && handleStatusUpdate(escalation.id, 'acknowledged')}
                         className="bg-blue-600 hover:bg-blue-700"
                       >
                         Acknowledge
@@ -237,7 +237,7 @@ export function Escalations() {
                     {escalation.status === 'acknowledged' && (
                       <Button
                         size="sm"
-                        onClick={() => handleStatusUpdate(escalation.id, 'resolved')}
+                        onClick={() => escalation.id && handleStatusUpdate(escalation.id, 'resolved')}
                         className="bg-green-600 hover:bg-green-700"
                       >
                         Resolve

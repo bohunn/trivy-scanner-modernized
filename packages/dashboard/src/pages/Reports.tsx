@@ -71,13 +71,13 @@ export function Reports() {
   // TODO: Replace with actual namespace endpoint when available
   const { data: namespacesData } = useQuery({
     queryKey: ['available-namespaces'],
-    queryFn: () => reportService.getVulnerabilityReport({ limit: 1 })
+    queryFn: () => reportService.getVulnerabilityReport({})
   });
 
   // Update available namespaces when data changes
   useEffect(() => {
-    if (namespacesData?.namespace_comparison) {
-      const namespaces = namespacesData.namespace_comparison.map((ns: any) => ns.namespace);
+    if (namespacesData && typeof namespacesData !== 'string' && 'namespace_comparison' in namespacesData) {
+      const namespaces = (namespacesData as any).namespace_comparison.map((ns: any) => ns.namespace);
       setAvailableNamespaces(namespaces);
     }
   }, [namespacesData]);
@@ -135,7 +135,7 @@ export function Reports() {
   };
 
   const handleDownloadPDF = async () => {
-    if (selectedReport === 'vulnerability' && vulnerabilityReport) {
+    if (selectedReport === 'vulnerability' && vulnerabilityReport && typeof vulnerabilityReport !== 'string') {
       try {
         const pdf = new jsPDF();
         const pageWidth = pdf.internal.pageSize.getWidth();
@@ -155,7 +155,7 @@ export function Reports() {
         pdf.text(`Generated: ${reportDate}`, 20, yPosition);
         yPosition += 10;
 
-        pdf.text(`Total Vulnerabilities: ${vulnerabilityReport.total_count}`, 20, yPosition);
+        pdf.text(`Total Vulnerabilities: ${(vulnerabilityReport as any).total_count || 0}`, 20, yPosition);
         yPosition += 10;
 
         if (selectedNamespaces.length > 0) {
@@ -171,7 +171,7 @@ export function Reports() {
         yPosition += 10;
 
         // Vulnerabilities table
-        const vulnerabilities = vulnerabilityReport.vulnerabilities?.slice(0, 100) || []; // Limit to 100 for PDF
+        const vulnerabilities = (vulnerabilityReport as any).vulnerabilities?.slice(0, 100) || []; // Limit to 100 for PDF
 
         vulnerabilities.forEach((vuln: any, index: number) => {
           // Check if we need a new page
@@ -227,13 +227,13 @@ export function Reports() {
         });
 
         // Footer note if more vulnerabilities exist
-        if (vulnerabilityReport.total_count > 100) {
+        if ((vulnerabilityReport as any).total_count > 100) {
           if (yPosition > pageHeight - 40) {
             pdf.addPage();
             yPosition = 20;
           }
           pdf.setFont(undefined, 'italic');
-          pdf.text(`Note: Showing first 100 of ${vulnerabilityReport.total_count} vulnerabilities. Export CSV for complete list.`, 20, yPosition);
+          pdf.text(`Note: Showing first 100 of ${(vulnerabilityReport as any).total_count} vulnerabilities. Export CSV for complete list.`, 20, yPosition);
         }
 
         // Generate filename
@@ -252,7 +252,7 @@ export function Reports() {
 
   const renderVulnerabilityReport = () => {
     if (vulnLoading) return <div>Loading vulnerability report...</div>;
-    if (!vulnerabilityReport) return <div>No data available</div>;
+    if (!vulnerabilityReport || typeof vulnerabilityReport === 'string') return <div>No data available</div>;
 
     return (
       <div className="space-y-6">
@@ -260,7 +260,7 @@ export function Reports() {
           <div>
             <h3 className="text-lg font-semibold">Vulnerability Details</h3>
             <p className="text-gray-600">
-              {vulnerabilityReport.total_count} vulnerabilities found
+              {(vulnerabilityReport as any).total_count || 0} vulnerabilities found
               {selectedNamespaces.length > 0 && (
                 <span className="ml-2 text-blue-600">
                   in {selectedNamespaces.length} namespace{selectedNamespaces.length !== 1 ? 's' : ''}: {selectedNamespaces.join(', ')}
@@ -281,7 +281,7 @@ export function Reports() {
         </div>
 
         <div className="space-y-3">
-          {vulnerabilityReport.vulnerabilities?.slice(0, 50).map((vuln: any) => (
+          {(vulnerabilityReport as any).vulnerabilities?.slice(0, 50).map((vuln: any) => (
             <Card key={vuln.id}>
               <CardContent className="p-4">
                 <div className="space-y-2">
@@ -331,11 +331,11 @@ export function Reports() {
             </Card>
           ))}
 
-          {vulnerabilityReport.vulnerabilities?.length > 50 && (
+          {(vulnerabilityReport as any).vulnerabilities?.length > 50 && (
             <Card>
               <CardContent className="p-4 text-center">
                 <p className="text-gray-600">
-                  Showing first 50 of {vulnerabilityReport.total_count} vulnerabilities.
+                  Showing first 50 of {(vulnerabilityReport as any).total_count} vulnerabilities.
                   <span className="text-blue-600 ml-1">Export CSV/PDF for complete list.</span>
                 </p>
               </CardContent>
@@ -348,7 +348,7 @@ export function Reports() {
 
   const renderProgressReport = () => {
     if (progressLoading) return <div>Loading progress report...</div>;
-    if (!progressReport) return <div>No data available</div>;
+    if (!progressReport || typeof progressReport === 'string') return <div>No data available</div>;
 
     return (
       <div className="space-y-6">

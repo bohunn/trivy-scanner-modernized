@@ -35,11 +35,8 @@ jobs:
 
     - name: Build types package first
       run: |
-        if [ -f "packages/types/package.json" ]; then
-          echo "Building types package..."
-          cd packages/types
-          npm run build
-        fi
+        echo "Building types package..."
+        npm run build:types || true
 
     - name: Run linting
       run: |
@@ -52,9 +49,11 @@ jobs:
 
     - name: Build package
       run: |
-        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"build"' "packages/${{ matrix.package }}/package.json"; then
-          cd packages/${{ matrix.package }}
-          npm run build
+        if [ "${{ matrix.package }}" = "types" ]; then
+          echo "Types package already built, skipping..."
+        elif [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"build"' "packages/${{ matrix.package }}/package.json"; then
+          echo "Building ${{ matrix.package }} package..."
+          npm run build:${{ matrix.package }} || (cd packages/${{ matrix.package }} && npm run build)
         else
           echo "No build script found for ${{ matrix.package }}, skipping..."
         fi

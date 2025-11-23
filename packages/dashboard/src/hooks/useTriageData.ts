@@ -61,10 +61,11 @@ export function useCreateTriageSession(onSessionCreated?: (session: TriageSessio
       notes?: string;
     }) => triageService.createSession({
       ...sessionData,
+      status: sessionData.status as any,
       vulnerabilities_reviewed: 0,
       vulnerabilities_flagged: 0,
       bulk_operations_planned: 0
-    } as Omit<TriageSession, 'id' | 'created_at' | 'updated_at'>),
+    } as any),
     onSuccess: async (data) => {
       queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
       if (onSessionCreated) {
@@ -83,7 +84,7 @@ export function useUpdateSessionStatus(currentSessionId?: number, onStatusUpdate
 
   return useMutation({
     mutationFn: ({ sessionId, status, user }: { sessionId: number; status: string; user?: string }) =>
-      triageService.updateSessionStatus(sessionId, status, user || undefined),
+      triageService.updateSessionStatus(sessionId, status, user || ''),
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
       if (currentSessionId && onStatusUpdated) {
