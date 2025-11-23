@@ -44,10 +44,25 @@ jobs:
     - name: Build types package first
       run: |
         echo "Building types package..."
-        cd packages/types && npx tsc --build --force
-        echo "Types package built successfully"
-        echo "Checking types output exists..."
-        ls -la packages/types/dist/
+        echo "Current directory: $(pwd)"
+        echo "TypeScript version:"
+        npx tsc --version
+        echo "Contents of packages/types:"
+        ls -la packages/types/
+        echo "Contents of packages/types/src:"
+        ls -la packages/types/src/
+        echo "Running tsc build..."
+        cd packages/types
+        npx tsc --build --force --verbose
+        echo "Build exit code: $?"
+        echo "After build, packages/types contents:"
+        ls -la
+        echo "Checking for dist folder..."
+        ls -la dist/ || echo "No dist folder created!"
+        echo "Trying direct tsc compilation..."
+        npx tsc src/index.ts --outDir dist --declaration --module commonjs --target es2022
+        echo "After direct compilation:"
+        ls -la dist/ || echo "Still no dist folder!"
 
     - name: Lint all packages
       run: npm run lint
