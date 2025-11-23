@@ -247,9 +247,31 @@ export function TriagePreparation({
                         {isExpanded ? '▼' : '▶'} {group.totalWorkloads} affected workloads
                       </button>
                       {isExpanded && (
-                        <div className="mt-2 text-xs text-gray-500">
-                          {/* This would show workload details when expanded */}
-                          <p>Workload details would be shown here...</p>
+                        <div className="mt-2 space-y-2">
+                          {group.vulnerabilities.map((vuln, vIdx) => {
+                            const workloads = (vuln as any).workloads || [];
+                            if (workloads.length === 0) return null;
+
+                            return (
+                              <div key={vIdx} className="bg-gray-50 rounded p-2">
+                                <div className="text-xs font-medium text-gray-700 mb-1">
+                                  {vuln.package_name} v{vuln.package_version}
+                                </div>
+                                <div className="space-y-1">
+                                  {workloads.map((workload: any, wIdx: number) => (
+                                    <div key={wIdx} className="text-xs text-gray-600 pl-2">
+                                      • {workload.namespace}/{workload.name} ({workload.kind})
+                                      {workload.image_name && (
+                                        <span className="text-gray-400 ml-1">
+                                          - {workload.image_name}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

@@ -104,13 +104,11 @@ export function Triage() {
     if (!state.currentSession) return;
 
     const prepData = {
-      session_id: state.currentSession.id,
+      triage_session_id: state.currentSession.id,
       vulnerability_id: vulnerability.id!,
-      prep_status: 'pending',
-      prep_notes: notes,
-      preliminary_decision: undefined,
-      priority_flag: priority,
-      prep_by: state.prepLead || 'System'
+      reason: notes,
+      priority: priority as 'low' | 'medium' | 'high' | 'critical' | undefined,
+      suggested_action: undefined
     };
 
     createPreparationMutation.mutate(prepData);
@@ -128,7 +126,7 @@ export function Triage() {
     if (!state.currentSession) return;
 
     createBulkPlanMutation.mutate({
-      session_id: state.currentSession.id,
+      triage_session_id: state.currentSession.id,
       ...plan
     });
   }, [state.currentSession, createBulkPlanMutation]);
@@ -166,7 +164,7 @@ export function Triage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900">Enhanced Triage</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Triage</h1>
         <div className="flex gap-2">
           {state.currentSession && state.currentSession.status === 'PREPARING' && (
             <Button onClick={handleStartSession} className="bg-green-600 hover:bg-green-700">

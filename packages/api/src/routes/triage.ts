@@ -70,10 +70,22 @@ router.get(
       limit: 100
     });
 
+    // Enhance each vulnerability with workload details
+    const enhancedVulnerabilities = await Promise.all(
+      vulnerabilities.data.map(async (vuln) => {
+        // Get detailed vulnerability info including workloads
+        const detailed = await vulnerabilityRepository.getVulnerabilityById(vuln.id!);
+        return {
+          ...vuln,
+          workloads: detailed?.workloads || []
+        };
+      })
+    );
+
     res.json({
       days,
       namespace,
-      vulnerabilities: vulnerabilities.data,
+      vulnerabilities: enhancedVulnerabilities,
       total: vulnerabilities.pagination.total
     });
   })
