@@ -1,0 +1,270 @@
+import { useState } from 'react';
+import { Plus, CheckCircle2, Flag, MessageSquare, ExternalLink, AlertCircle } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
+import { Button } from '../ui/Button';
+import { Badge } from '../ui/Badge';
+import { Vulnerability, TriagePreparation as TriagePreparationType } from '../../types';
+import { SEVERITY_COLORS, PRIORITY_COLORS } from '../../constants/colors';
+import { formatRelativeTime } from '../../utils';
+
+interface GroupedVulnerability {
+  cveId: string;
+  vulnerabilities: Vulnerability[];
+  totalWorkloads: number;
+  uniqueVersions: string[];
+  representative: Vulnerability;
+}
+
+interface TriagePreparationProps {
+  vulnerabilities: GroupedVulnerability[] | undefined;
+  preparations: TriagePreparationType[] | undefined;
+  isLoading: boolean;
+  sessionId: number;
+  selectedSeverities: string[];
+  onToggleSeverity: (severity: string) => void;
+  onAddToSession: (vulnerability: Vulnerability, priority?: string, notes?: string) => void;
+  onAddComment: (vulnId: number, cveId: string) => void;
+}
+
+export function TriagePreparation({
+  vulnerabilities,
+  preparations,
+  isLoading,
+  sessionId,
+  selectedSeverities,
+  onToggleSeverity,
+  onAddToSession,
+  onAddComment
+}: TriagePreparationProps) {
+  const [expandedCves, setExpandedCves] = useState<Set<string>>(new Set());
+
+  const severities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
+
+  const toggleExpanded = (cveId: string) => {
+    setExpandedCves(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(cveId)) {
+        newSet.delete(cveId);
+      } else {
+        newSet.add(cveId);
+      }
+      return newSet;
+    });
+  };
+
+  const isVulnerabilityAdded = (vulnId: number): boolean => {
+    return preparations?.some(p => p.vulnerability_id === vulnId) || false;
+  };
+
+  const getSeverityColor = (severity: string) => {
+    return SEVERITY_COLORS[severity as keyof typeof SEVERITY_COLORS] || SEVERITY_COLORS.UNKNOWN;
+  };
+
+  const getPriorityColor = (priority: string) => {
+    return PRIORITY_COLORS[priority as keyof typeof PRIORITY_COLORS] || PRIORITY_COLORS.low;
+  };
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-8">
+          <div className="text-gray-500">Loading vulnerabilities...</div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle className="flex items-center gap-2">
+            <AlertCircle className="w-5 h-5" />
+            Vulnerability Preparation
+          </CardTitle>
+          <div className="flex gap-2">
+            {severities.map(severity => {
+              const color = getSeverityColor(severity);
+              const isSelected = selectedSeverities.includes(severity);
+
+              return (
+                <Button
+                  key={severity}
+                  size="sm"
+                  variant={isSelected ? "default" : "outline"}
+                  onClick={() => onToggleSeverity(severity)}
+                  className={isSelected ? '' : color.tailwind}
+                >
+                  {severity}
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {!vulnerabilities || vulnerabilities.length === 0 ? (
+          <div className="text-center py-8 text-gray-500">
+            <p>No vulnerabilities found matching the selected criteria.</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {vulnerabilities.map((group) => {
+              const isExpanded = expandedCves.has(group.cveId);
+              const allAdded = group.vulnerabilities.every(v => isVulnerabilityAdded(v.id!));
+              const severityColor = getSeverityColor(group.representative.severity);
+
+              return (
+                <div
+                  key={group.cveId}
+                  className="border rounded-lg p-4 hover:shadow-sm transition-shadow"
+                >
+                  {/* Header */}
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="flex items-start gap-3 flex-1">
+                      <Badge
+                        variant="outline"
+                        className={`text-xs ${severityColor.tailwind}`}
+                      >
+                        {group.representative.severity}
+                      </Badge>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-medium text-gray-900">
+                            {group.cveId}
+                          </h4>
+                          {group.representative.primary_url && (
+                            <a
+                              href={group.representative.primary_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-600 hover:text-blue-800"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                        <p className="text-sm text-gray-600 mt-1">
+                          {group.representative.package_name}
+                          {group.representative.package_version && ` v${group.representative.package_version}`}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant={allAdded ? "outline" : "default"}
+                        onClick={() => {
+                          group.vulnerabilities.forEach(v => {
+                            if (!isVulnerabilityAdded(v.id!)) {
+                              onAddToSession(v);
+                            }
+                          });
+                        }}
+                        disabled={allAdded}
+                        className={allAdded ? 'bg-green-100 text-green-700 border-green-300' : ''}
+                      >
+                        {allAdded ? (
+                          <>
+                            <CheckCircle2 className="w-4 h-4 mr-1" />
+                            Added
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-4 h-4 mr-1" />
+                            Add {group.vulnerabilities.length > 1 ? `All (${group.vulnerabilities.length})` : ''}
+                          </>
+                        )}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          group.vulnerabilities.forEach(v =>
+                            onAddToSession(v, 'high', 'Flagged as high priority')
+                          );
+                        }}
+                      >
+                        <Flag className="w-4 h-4 mr-1" />
+                        High Priority
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onAddComment(group.representative.id!, group.cveId)}
+                      >
+                        <MessageSquare className="w-4 h-4 mr-1" />
+                        Add Notes
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* CVE Details */}
+                  {group.representative.title && (
+                    <p className="text-sm text-gray-700 mb-2">{group.representative.title}</p>
+                  )}
+                  {group.representative.description && (
+                    <p className="text-xs text-gray-500 mb-3 line-clamp-2">
+                      {group.representative.description}
+                    </p>
+                  )}
+
+                  {/* Multiple Contexts Info */}
+                  {group.vulnerabilities.length > 1 && (
+                    <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 mb-3">
+                      <p className="text-sm font-medium text-purple-800 mb-2">
+                        This CVE appears in {group.vulnerabilities.length} different contexts:
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {group.uniqueVersions.map((version, idx) => (
+                          <span
+                            key={idx}
+                            className="text-xs bg-white px-2 py-1 rounded border border-purple-200"
+                          >
+                            v{version}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Metadata */}
+                  <div className="flex items-center gap-4 text-xs text-gray-500">
+                    <span>First detected: {formatRelativeTime(group.representative.first_detected)}</span>
+                    <span>Last seen: {formatRelativeTime(group.representative.last_seen)}</span>
+                    {group.representative.fixed_version && (
+                      <span className="text-green-600">
+                        Fix available: v{group.representative.fixed_version}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Expandable Workloads Section */}
+                  {group.totalWorkloads > 0 && (
+                    <div className="mt-3 pt-3 border-t">
+                      <button
+                        onClick={() => toggleExpanded(group.cveId)}
+                        className="text-sm text-gray-600 hover:text-gray-800"
+                      >
+                        {isExpanded ? '▼' : '▶'} {group.totalWorkloads} affected workloads
+                      </button>
+                      {isExpanded && (
+                        <div className="mt-2 text-xs text-gray-500">
+                          {/* This would show workload details when expanded */}
+                          <p>Workload details would be shown here...</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
