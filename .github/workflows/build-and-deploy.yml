@@ -33,6 +33,14 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
+    - name: Build types package first
+      run: |
+        if [ -f "packages/types/package.json" ]; then
+          echo "Building types package..."
+          cd packages/types
+          npm run build
+        fi
+
     - name: Run linting
       run: |
         if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"lint"' "packages/${{ matrix.package }}/package.json"; then
