@@ -7,7 +7,9 @@
   "scripts": {
     "build": "tsc",
     "build:watch": "tsc --watch",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "lint": "echo 'No linting needed for types package'",
+    "test": "echo 'No tests needed for types package'"
   },
   "devDependencies": {
     "typescript": "^5.0.0"
