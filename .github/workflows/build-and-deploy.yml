@@ -44,7 +44,7 @@ jobs:
     - name: Build types package first
       run: |
         echo "Building types package..."
-        cd packages/types && npm run build
+        cd packages/types && npx tsc --build --force
         echo "Types package built successfully"
         echo "Checking types output exists..."
         ls -la packages/types/dist/
