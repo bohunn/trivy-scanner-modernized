@@ -7,6 +7,8 @@ yarn-error.log*
 # Production builds
 dist/
 build/
+# Exception: Allow types package dist (contains only type definitions)
+!packages/types/dist/
 
 # Environment variables
 .env

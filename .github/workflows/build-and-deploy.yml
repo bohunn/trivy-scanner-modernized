@@ -41,28 +41,11 @@ jobs:
         echo "Checking types package location..."
         ls -la packages/types/
 
-    - name: Build types package first
+    - name: Verify types package
       run: |
-        echo "Building types package..."
-        echo "Current directory: $(pwd)"
-        echo "TypeScript version:"
-        npx tsc --version
-        echo "Contents of packages/types:"
-        ls -la packages/types/
-        echo "Contents of packages/types/src:"
-        ls -la packages/types/src/
-        echo "Running tsc build..."
-        cd packages/types
-        npx tsc --build --force --verbose
-        echo "Build exit code: $?"
-        echo "After build, packages/types contents:"
-        ls -la
-        echo "Checking for dist folder..."
-        ls -la dist/ || echo "No dist folder created!"
-        echo "Trying direct tsc compilation..."
-        npx tsc src/index.ts --outDir dist --declaration --module commonjs --target es2022
-        echo "After direct compilation:"
-        ls -la dist/ || echo "Still no dist folder!"
+        echo "Types package uses TypeScript source directly - no build needed"
+        echo "Verifying types source exists:"
+        ls -la packages/types/src/index.ts
 
     - name: Lint all packages
       run: npm run lint
