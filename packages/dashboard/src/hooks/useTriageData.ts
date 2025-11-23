@@ -59,13 +59,7 @@ export function useCreateTriageSession(onSessionCreated?: (session: TriageSessio
       prep_notes?: string;
       attendees?: string[];
       notes?: string;
-    }) => triageService.createSession({
-      ...sessionData,
-      status: sessionData.status as any,
-      vulnerabilities_reviewed: 0,
-      vulnerabilities_flagged: 0,
-      bulk_operations_planned: 0
-    } as any),
+    }) => triageService.createSession(sessionData),
     onSuccess: async (data) => {
       queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
       if (onSessionCreated && data?.id) {

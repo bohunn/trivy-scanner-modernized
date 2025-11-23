@@ -52,7 +52,14 @@ export const triageService = {
   /**
    * Create new triage session
    */
-  async createSession(session: Omit<TriageSession, 'id' | 'created_at' | 'updated_at'>): Promise<{
+  async createSession(session: {
+    session_date: string;
+    status: string;
+    prep_lead?: string;
+    prep_notes?: string;
+    attendees?: string[];
+    notes?: string;
+  }): Promise<{
     id: number;
     message: string;
   }> {
