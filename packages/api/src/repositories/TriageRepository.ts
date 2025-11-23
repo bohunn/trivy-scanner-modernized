@@ -204,38 +204,54 @@ export class TriageRepository extends BaseRepository {
    * Create triage decision
    */
   async createTriageDecision(decision: Partial<TriageDecision>): Promise<number> {
+    // First check if a decision already exists for this vulnerability in this session
+    const existing = await this.queryOne<{ id: number }>(
+      'SELECT id FROM triage_decisions WHERE session_id = $1 AND vulnerability_id = $2',
+      [decision.triage_session_id, decision.vulnerability_id]
+    );
+
+    if (existing) {
+      // Update existing decision
+      await this.query(
+        `
+        UPDATE triage_decisions
+        SET decision = $3, notes = $4, assigned_to = $5, target_date = $6
+        WHERE session_id = $1 AND vulnerability_id = $2
+        `,
+        [
+          decision.triage_session_id,
+          decision.vulnerability_id,
+          decision.status,  // Map 'status' from frontend to 'decision' in DB
+          decision.notes,
+          decision.assigned_to,
+          decision.target_date
+        ]
+      );
+      return existing.id;
+    }
+
+    // Create new decision
     const result = await this.queryOne<{ id: number }>(
       `
       INSERT INTO triage_decisions (
         session_id,
         vulnerability_id,
-        status,
+        decision,
         notes,
         assigned_to,
         target_date,
-        priority,
-        created_at,
-        updated_at
+        created_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
-      ON CONFLICT (session_id, vulnerability_id)
-      DO UPDATE SET
-        status = EXCLUDED.status,
-        notes = EXCLUDED.notes,
-        assigned_to = EXCLUDED.assigned_to,
-        target_date = EXCLUDED.target_date,
-        priority = EXCLUDED.priority,
-        updated_at = NOW()
+      VALUES ($1, $2, $3, $4, $5, $6, NOW())
       RETURNING id
       `,
       [
         decision.triage_session_id,
         decision.vulnerability_id,
-        decision.status,
+        decision.status,  // Map 'status' from frontend to 'decision' in DB
         decision.notes,
         decision.assigned_to,
-        decision.target_date,
-        decision.priority
+        decision.target_date
       ]
     );
 
