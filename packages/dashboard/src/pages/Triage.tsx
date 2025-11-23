@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { TriageSessionManager } from '../components/triage/TriageSessionManager';
 import { TriagePreparation } from '../components/triage/TriagePreparation';
+import { TriageDecisionMaker } from '../components/triage/TriageDecisionMaker';
 import { TriageBulkOperations } from '../components/triage/TriageBulkOperations';
 import {
   useTriageSessions,
@@ -10,6 +11,7 @@ import {
   useCreateTriageSession,
   useUpdateSessionStatus,
   useCreateTriagePreparation,
+  useCreateTriageDecision,
   useCreateTriageBulkPlan,
   useExecuteBulkPlan
 } from '../hooks/useTriageData';
@@ -58,6 +60,7 @@ export function Triage() {
   );
 
   const createPreparationMutation = useCreateTriagePreparation();
+  const createDecisionMutation = useCreateTriageDecision();
   const createBulkPlanMutation = useCreateTriageBulkPlan();
   const executeBulkPlanMutation = useExecuteBulkPlan();
 
@@ -161,6 +164,20 @@ export function Triage() {
       user: state.prepLead || 'System'
     });
   }, [state.currentSession, state.prepLead, updateSessionStatusMutation]);
+
+  const handleMakeDecision = useCallback((vulnerabilityId: number, decision: any) => {
+    if (!state.currentSession) return;
+
+    createDecisionMutation.mutate({
+      triage_session_id: state.currentSession.id,
+      vulnerability_id: vulnerabilityId,
+      status: decision.status,
+      notes: decision.notes,
+      assigned_to: decision.assigned_to,
+      target_date: decision.target_date,
+      priority: decision.priority
+    });
+  }, [state.currentSession, createDecisionMutation]);
 
   return (
     <div className="space-y-6">
@@ -280,18 +297,14 @@ export function Triage() {
                 onExecutePlan={handleExecuteBulkPlan}
               />
 
-              {/* Active Session - Decision Making would go here */}
+              {/* Active Session - Decision Making */}
               {state.currentSession.status === 'ACTIVE' && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Triage Decisions</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-gray-500">
-                      Decision-making interface will be implemented here...
-                    </p>
-                  </CardContent>
-                </Card>
+                <TriageDecisionMaker
+                  preparations={preparations as any}
+                  isLoading={preparationsLoading}
+                  sessionId={state.currentSession.id}
+                  onMakeDecision={handleMakeDecision}
+                />
               )}
             </>
           ) : (

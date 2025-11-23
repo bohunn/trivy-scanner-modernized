@@ -1,0 +1,318 @@
+import { useState } from 'react';
+import { CheckCircle, X, AlertTriangle, Shield, MessageSquare, User, Calendar, ExternalLink } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
+import { Button } from '../ui/Button';
+import { Badge } from '../ui/Badge';
+import { TriagePreparation } from '@trivy-scanner/types';
+import { SEVERITY_COLORS } from '../../constants/colors';
+
+interface TriageDecisionMakerProps {
+  preparations: TriagePreparation[] | undefined;
+  isLoading: boolean;
+  sessionId: number;
+  onMakeDecision: (
+    vulnerabilityId: number,
+    decision: {
+      status: 'accepted_risk' | 'false_positive' | 'needs_remediation' | 'duplicate';
+      notes?: string;
+      assigned_to?: string;
+      target_date?: string;
+      priority?: string;
+    }
+  ) => void;
+}
+
+export function TriageDecisionMaker({
+  preparations,
+  isLoading,
+  sessionId: _sessionId, // eslint-disable-line @typescript-eslint/no-unused-vars
+  onMakeDecision
+}: TriageDecisionMakerProps) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [decisionNotes, setDecisionNotes] = useState('');
+  const [assignedTo, setAssignedTo] = useState('');
+  const [targetDate, setTargetDate] = useState('');
+  const [priority, setPriority] = useState<string>('medium');
+  const [decidedVulns, setDecidedVulns] = useState<Set<number>>(new Set());
+
+  const pendingPreparations = preparations?.filter(p => !decidedVulns.has(p.vulnerability_id)) || [];
+  const currentPrep = pendingPreparations[currentIndex];
+
+  const handleDecision = (status: 'accepted_risk' | 'false_positive' | 'needs_remediation' | 'duplicate') => {
+    if (!currentPrep) return;
+
+    onMakeDecision(currentPrep.vulnerability_id, {
+      status,
+      notes: decisionNotes,
+      assigned_to: status === 'needs_remediation' ? assignedTo : undefined,
+      target_date: status === 'needs_remediation' ? targetDate : undefined,
+      priority: status === 'needs_remediation' ? priority : undefined
+    });
+
+    // Mark as decided and move to next
+    setDecidedVulns(prev => new Set(prev).add(currentPrep.vulnerability_id));
+
+    // Reset form
+    setDecisionNotes('');
+    setAssignedTo('');
+    setTargetDate('');
+    setPriority('medium');
+
+    // Move to next if available
+    if (currentIndex < pendingPreparations.length - 1) {
+      setCurrentIndex(currentIndex + 1);
+    }
+  };
+
+  const getSeverityColor = (severity: string) => {
+    return SEVERITY_COLORS[severity as keyof typeof SEVERITY_COLORS] || SEVERITY_COLORS.UNKNOWN;
+  };
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-8">
+          <div className="text-gray-500">Loading preparations...</div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!preparations || preparations.length === 0) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center justify-center py-12">
+          <AlertTriangle className="h-12 w-12 text-yellow-400 mb-3" />
+          <h3 className="text-lg font-medium text-gray-900">No Vulnerabilities Prepared</h3>
+          <p className="mt-2 text-sm text-gray-500">
+            Add vulnerabilities to this session during the preparation phase first.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (pendingPreparations.length === 0) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center justify-center py-12">
+          <CheckCircle className="h-12 w-12 text-green-500 mb-3" />
+          <h3 className="text-lg font-medium text-gray-900">All Decisions Complete!</h3>
+          <p className="mt-2 text-sm text-gray-500">
+            You've made decisions for all {preparations.length} prepared vulnerabilities.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle className="flex items-center gap-2">
+            <Shield className="w-5 h-5" />
+            Triage Decision
+          </CardTitle>
+          <div className="flex items-center gap-2 text-sm text-gray-600">
+            <span className="font-medium">{decidedVulns.size}</span>
+            <span>/</span>
+            <span>{preparations.length}</span>
+            <span className="text-gray-500">decided</span>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {currentPrep && (
+          <>
+            {/* Vulnerability Details */}
+            <div className="border rounded-lg p-4 space-y-3">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <Badge
+                    variant="info"
+                    className={`text-xs ${getSeverityColor((currentPrep as any).severity).tailwind}`}
+                  >
+                    {(currentPrep as any).severity}
+                  </Badge>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-medium text-gray-900">
+                        {(currentPrep as any).cve_id}
+                      </h4>
+                      {(currentPrep as any).primary_url && (
+                        <a
+                          href={(currentPrep as any).primary_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:text-blue-800"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                    <p className="text-sm text-gray-600 mt-1">
+                      {(currentPrep as any).package_name}
+                      {(currentPrep as any).package_version && ` v${(currentPrep as any).package_version}`}
+                    </p>
+                  </div>
+                </div>
+                {(currentPrep as any).priority_flag && (
+                  <Badge variant="warning" className="text-xs">
+                    Priority: {(currentPrep as any).priority_flag}
+                  </Badge>
+                )}
+              </div>
+
+              {(currentPrep as any).title && (
+                <p className="text-sm text-gray-700">{(currentPrep as any).title}</p>
+              )}
+
+              {(currentPrep as any).description && (
+                <p className="text-xs text-gray-500">{(currentPrep as any).description}</p>
+              )}
+
+              {(currentPrep as any).fixed_version && (
+                <p className="text-xs text-green-600">
+                  Fix available: v{(currentPrep as any).fixed_version}
+                </p>
+              )}
+
+              {(currentPrep as any).prep_notes && (
+                <div className="bg-blue-50 border border-blue-200 rounded p-2">
+                  <p className="text-xs font-medium text-blue-800 mb-1">Preparation Notes:</p>
+                  <p className="text-xs text-blue-700">{(currentPrep as any).prep_notes}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Decision Form */}
+            <div className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <MessageSquare className="w-4 h-4 inline mr-1" />
+                  Decision Notes
+                </label>
+                <textarea
+                  value={decisionNotes}
+                  onChange={(e) => setDecisionNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+                  rows={3}
+                  placeholder="Add any notes about this decision..."
+                />
+              </div>
+
+              {/* Show additional fields for remediation */}
+              <div className="space-y-3 p-3 bg-gray-50 rounded-lg">
+                <p className="text-xs font-medium text-gray-600">If marking for remediation:</p>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                      <User className="w-3 h-3 inline mr-1" />
+                      Assign To
+                    </label>
+                    <input
+                      type="text"
+                      value={assignedTo}
+                      onChange={(e) => setAssignedTo(e.target.value)}
+                      className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                      placeholder="Username"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                      <Calendar className="w-3 h-3 inline mr-1" />
+                      Target Date
+                    </label>
+                    <input
+                      type="date"
+                      value={targetDate}
+                      onChange={(e) => setTargetDate(e.target.value)}
+                      className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Priority</label>
+                    <select
+                      value={priority}
+                      onChange={(e) => setPriority(e.target.value)}
+                      className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                    >
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                      <option value="critical">Critical</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Decision Buttons */}
+              <div className="flex gap-2 pt-2">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => handleDecision('needs_remediation')}
+                  className="flex-1 bg-green-600 hover:bg-green-700 border-green-600"
+                >
+                  <CheckCircle className="w-4 h-4 mr-1" />
+                  Needs Remediation
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => handleDecision('accepted_risk')}
+                  className="flex-1 bg-yellow-600 hover:bg-yellow-700 text-white"
+                >
+                  <AlertTriangle className="w-4 h-4 mr-1" />
+                  Accept Risk
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => handleDecision('false_positive')}
+                  className="flex-1"
+                >
+                  <X className="w-4 h-4 mr-1" />
+                  False Positive
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleDecision('duplicate')}
+                >
+                  Duplicate
+                </Button>
+              </div>
+
+              {/* Navigation */}
+              {pendingPreparations.length > 1 && (
+                <div className="flex items-center justify-between pt-2 border-t">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCurrentIndex(Math.max(0, currentIndex - 1))}
+                    disabled={currentIndex === 0}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-sm text-gray-600">
+                    {currentIndex + 1} of {pendingPreparations.length} pending
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCurrentIndex(Math.min(pendingPreparations.length - 1, currentIndex + 1))}
+                    disabled={currentIndex === pendingPreparations.length - 1}
+                  >
+                    Skip
+                  </Button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
