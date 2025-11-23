@@ -16,7 +16,7 @@
     "db:init": "echo 'Use database/init.sql to initialize the database directly'"
   },
   "dependencies": {
-    "@trivy-scanner/types": "^1.0.0",
+    "@trivy-scanner/types": "*",
     "@types/compression": "^1.7.5",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
