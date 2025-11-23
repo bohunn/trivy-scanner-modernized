@@ -112,7 +112,7 @@ export function Triage() {
     };
 
     createPreparationMutation.mutate(prepData);
-  }, [state.currentSession, state.prepLead, createPreparationMutation]);
+  }, [state.currentSession, createPreparationMutation]);
 
   const handleToggleSeverity = useCallback((severity: string) => {
     dispatch({ type: 'TOGGLE_SEVERITY', payload: severity });
