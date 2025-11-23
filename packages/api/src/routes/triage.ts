@@ -183,7 +183,7 @@ router.post(
   asyncHandler(async (req: any, res: any) => {
     const decisionId = await triageRepository.createTriageDecision(req.body);
 
-    // Create remediation if needed
+    // Create remediation tracking for vulnerabilities marked as needing remediation
     if (req.body.status === 'needs_remediation') {
       await remediationRepository.createRemediation({
         vulnerability_id: req.body.vulnerability_id,
