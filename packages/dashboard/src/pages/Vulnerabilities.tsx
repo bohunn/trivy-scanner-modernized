@@ -5,7 +5,7 @@ import { VulnerabilityFilters } from '../components/VulnerabilityFilters';
 import { Pagination } from '../components/Pagination';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { VulnerabilityFilters as Filters } from '../types';
-import apiService from '../services/api';
+import { vulnerabilityService } from '../services/api';
 
 export function Vulnerabilities() {
   const [filters, setFilters] = useState<Filters>({
@@ -17,7 +17,7 @@ export function Vulnerabilities() {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['vulnerabilities', filters],
-    queryFn: () => apiService.getVulnerabilities(filters),
+    queryFn: () => vulnerabilityService.getVulnerabilities(filters),
     placeholderData: (previousData) => previousData
   });
 

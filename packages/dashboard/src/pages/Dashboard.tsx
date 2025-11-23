@@ -3,7 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { TrendingUp, AlertTriangle, Shield, Clock, CheckCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
-import apiService from '../services/api';
+import { dashboardService, scanService } from '../services/api';
 import { formatRelativeTime } from '../utils';
 
 const SEVERITY_COLORS = {
@@ -17,25 +17,25 @@ const SEVERITY_COLORS = {
 export function Dashboard() {
   const { data: metrics, isLoading: metricsLoading } = useQuery({
     queryKey: ['dashboard-metrics'],
-    queryFn: () => apiService.getDashboardMetrics(),
+    queryFn: () => dashboardService.getMetrics(),
     refetchInterval: 30000
   });
 
   const { data: trends, isLoading: trendsLoading } = useQuery({
     queryKey: ['vulnerability-trends'],
-    queryFn: () => apiService.getVulnerabilityTrends(30),
+    queryFn: () => dashboardService.getTrends(30),
     refetchInterval: 60000
   });
 
   const { data: slaMetrics, isLoading: slaLoading } = useQuery({
     queryKey: ['sla-metrics'],
-    queryFn: () => apiService.getSLAMetrics(),
+    queryFn: () => dashboardService.getSLAMetrics(),
     refetchInterval: 30000
   });
 
   const { data: recentScans, isLoading: scansLoading } = useQuery({
     queryKey: ['recent-scans'],
-    queryFn: () => apiService.getScans(5),
+    queryFn: () => scanService.getScans(5),
     refetchInterval: 30000
   });
 

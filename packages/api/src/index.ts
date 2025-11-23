@@ -1,9 +1,8 @@
 import app from './app';
-import { ApiDatabase } from './models/database';
+import { getDatabasePool, closeDatabase } from './repositories';
 import logger from './utils/logger';
 
 const PORT = process.env.PORT || 3001;
-const db = new ApiDatabase();
 
 async function startServer() {
   try {
@@ -17,7 +16,9 @@ async function startServer() {
       DB_NAME: process.env.DB_NAME || 'Not set'
     });
 
-    const client = await db.getClient();
+    // Test database connection
+    const pool = getDatabasePool();
+    const client = await pool.connect();
     client.release();
 
     const server = app.listen(PORT, () => {
@@ -30,7 +31,7 @@ async function startServer() {
 
       server.close(async () => {
         try {
-          await db.close();
+          await closeDatabase();
           logger.info('Database connections closed');
         } catch (error) {
           logger.error('Error closing database:', error);

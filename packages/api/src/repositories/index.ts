@@ -12,6 +12,7 @@ import { TriageRepository } from './TriageRepository';
 import { RemediationRepository } from './RemediationRepository';
 import { EscalationRepository } from './EscalationRepository';
 import { MetricsService } from '../services/MetricsService';
+import { ScanIngestionService } from '../services/ScanIngestionService';
 
 // Create a shared pool instance
 const pool = new Pool({
@@ -31,6 +32,7 @@ export const triageRepository = new TriageRepository(pool);
 export const remediationRepository = new RemediationRepository(pool);
 export const escalationRepository = new EscalationRepository(pool);
 export const metricsService = new MetricsService(pool);
+export const scanIngestionService = new ScanIngestionService(pool);
 
 // Export types
 export {
@@ -41,7 +43,8 @@ export {
   TriageRepository,
   RemediationRepository,
   EscalationRepository,
-  MetricsService
+  MetricsService,
+  ScanIngestionService
 };
 
 // Database management functions

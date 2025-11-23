@@ -4,7 +4,7 @@ import { AlertTriangle, Clock, CheckCircle, User, Calendar, MessageSquare } from
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
-import apiService from '../services/api';
+import { escalationService } from '../services/api';
 import { formatRelativeTime } from '../utils';
 
 const SEVERITY_COLORS = {
@@ -20,13 +20,13 @@ export function Escalations() {
 
   const { data: escalations, isLoading, error, refetch } = useQuery({
     queryKey: ['escalations'],
-    queryFn: () => apiService.getEscalations(),
+    queryFn: () => escalationService.getEscalations(),
     refetchInterval: 30000
   });
 
   const handleStatusUpdate = async (escalationId: number, newStatus: 'acknowledged' | 'resolved') => {
     try {
-      await apiService.updateEscalation(escalationId, { status: newStatus });
+      await escalationService.updateEscalation(escalationId, { status: newStatus });
       refetch();
     } catch (error) {
       console.error('Failed to update escalation status:', error);

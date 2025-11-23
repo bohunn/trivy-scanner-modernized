@@ -1,12 +1,11 @@
 import { Router } from 'express';
-import { ApiDatabase } from '../models/database';
+import { metricsService } from '../repositories';
 import { validateQuery } from '../middleware/validation';
 import { asyncHandler } from '../middleware/errorHandler';
 import logger from '../utils/logger';
 import Joi from 'joi';
 
 const router = Router();
-const db = new ApiDatabase();
 
 // Validation schemas
 const reportQuerySchema = Joi.object({
@@ -41,13 +40,7 @@ router.get(
   asyncHandler(async (req: any, res: any) => {
     const { start_date, end_date, namespace } = req.query;
 
-    const report = await db.getExecutiveSummaryReport({
-      startDate: start_date
-        ? new Date(start_date)
-        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-      endDate: end_date ? new Date(end_date) : new Date(),
-      namespace,
-    });
+    const report = await metricsService.getExecutiveSummaryReport();
 
     res.json(report);
   })
@@ -98,7 +91,7 @@ router.get(
       endDateObj = new Date(end_date + 'T23:59:59.999Z');
     }
 
-    const report = await db.getVulnerabilityReport({
+    const report = await metricsService.getVulnerabilityReport({
       startDate: startDateObj,
       endDate: endDateObj,
       namespace,
@@ -110,7 +103,7 @@ router.get(
       res.setHeader('Content-Type', 'text/csv');
       res.setHeader('Content-Disposition', 'attachment; filename=vulnerability-report.csv');
 
-      const csvData = db.convertToCSV(report.vulnerabilities);
+      const csvData = metricsService.convertToCSV(report.vulnerabilities);
       res.send(csvData);
     } else {
       res.json(report);
@@ -125,7 +118,7 @@ router.get(
   asyncHandler(async (req: any, res: any) => {
     const { days, granularity, namespace } = req.query;
 
-    const trends = await db.getVulnerabilityTrends({
+    const trends = await metricsService.getVulnerabilityTrends({
       days: parseInt(days),
       granularity,
       namespace,
@@ -142,10 +135,7 @@ router.get(
   asyncHandler(async (req: any, res: any) => {
     const { framework, namespace } = req.query;
 
-    const report = await db.getComplianceReport({
-      framework,
-      namespace,
-    });
+    const report = await metricsService.getComplianceReport();
 
     res.json(report);
   })
@@ -158,7 +148,7 @@ router.get(
   asyncHandler(async (req: any, res: any) => {
     const { namespace, start_date, end_date } = req.query;
 
-    const assessment = await db.getRiskAssessmentReport({
+    const assessment = await metricsService.getRiskAssessmentReport({
       namespace,
       startDate: start_date
         ? new Date(start_date)
@@ -177,7 +167,7 @@ router.get(
   asyncHandler(async (req: any, res: any) => {
     const { namespace, start_date, end_date } = req.query;
 
-    const slaReport = await db.getSLAPerformanceReport({
+    const slaReport = await metricsService.getSLAPerformanceReport({
       namespace,
       startDate: start_date
         ? new Date(start_date)
@@ -193,8 +183,8 @@ router.get(
 router.get(
   '/namespace-comparison',
   asyncHandler(async (req: any, res: any) => {
-    const comparison = await db.getNamespaceComparisonReport();
-    res.json(comparison);
+    const comparison = await metricsService.getNamespaceComparisonReport();
+    res.json({ namespace_comparison: comparison });
   })
 );
 

@@ -252,11 +252,12 @@ export class MetricsService extends BaseRepository {
    * Get vulnerability report
    */
   async getVulnerabilityReport(params: {
-    startDate?: string;
-    endDate?: string;
-    severity?: string[];
+    startDate?: Date;
+    endDate?: Date;
+    severities?: string[];
     namespace?: string;
-  }): Promise<any[]> {
+    namespaces?: string[];
+  }): Promise<{ summary: any; vulnerabilities: any[] }> {
     const conditions: string[] = [];
     const queryParams: any[] = [];
     let paramIndex = 1;
@@ -271,9 +272,9 @@ export class MetricsService extends BaseRepository {
       queryParams.push(params.endDate);
     }
 
-    if (params.severity && params.severity.length > 0) {
+    if (params.severities && params.severities.length > 0) {
       conditions.push(`v.severity = ANY($${paramIndex++})`);
-      queryParams.push(params.severity);
+      queryParams.push(params.severities);
     }
 
     if (params.namespace) {
@@ -281,9 +282,14 @@ export class MetricsService extends BaseRepository {
       queryParams.push(params.namespace);
     }
 
+    if (params.namespaces && params.namespaces.length > 0) {
+      conditions.push(`w.namespace = ANY($${paramIndex++})`);
+      queryParams.push(params.namespaces);
+    }
+
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const report = await this.queryMany(
+    const vulnerabilities = await this.queryMany(
       `
       SELECT
         v.cve_id,
@@ -307,7 +313,25 @@ export class MetricsService extends BaseRepository {
       queryParams
     );
 
-    return report;
+    // Calculate summary
+    const summary = {
+      total: vulnerabilities.length,
+      by_severity: {
+        CRITICAL: vulnerabilities.filter(v => v.severity === 'CRITICAL').length,
+        HIGH: vulnerabilities.filter(v => v.severity === 'HIGH').length,
+        MEDIUM: vulnerabilities.filter(v => v.severity === 'MEDIUM').length,
+        LOW: vulnerabilities.filter(v => v.severity === 'LOW').length,
+        UNKNOWN: vulnerabilities.filter(v => v.severity === 'UNKNOWN').length
+      },
+      by_status: {
+        open: vulnerabilities.filter(v => !v.status || v.status === 'open').length,
+        resolved: vulnerabilities.filter(v => v.status === 'resolved').length,
+        false_positive: vulnerabilities.filter(v => v.status === 'false_positive').length,
+        accepted_risk: vulnerabilities.filter(v => v.status === 'accepted_risk').length
+      }
+    };
+
+    return { summary, vulnerabilities };
   }
 
   /**
@@ -393,6 +417,216 @@ export class MetricsService extends BaseRepository {
     );
 
     return Math.round(parseFloat(result?.avg_hours || '0'));
+  }
+
+  /**
+   * Get vulnerability trends for reporting
+   */
+  async getVulnerabilityTrends(params: {
+    days: number;
+    granularity: 'daily' | 'weekly' | 'monthly';
+    namespace?: string;
+  }): Promise<any[]> {
+    const intervalMap = {
+      daily: '1 day',
+      weekly: '1 week',
+      monthly: '1 month'
+    };
+
+    const namespaceCondition = params.namespace ? 'AND w.namespace = $2' : '';
+    const queryParams: any[] = [params.days];
+    if (params.namespace) {
+      queryParams.push(params.namespace);
+    }
+
+    const trends = await this.queryMany(
+      `
+      WITH date_series AS (
+        SELECT generate_series(
+          CURRENT_DATE - INTERVAL '${params.days} days',
+          CURRENT_DATE,
+          INTERVAL '${intervalMap[params.granularity]}'
+        )::date AS date
+      )
+      SELECT
+        ds.date::text as date,
+        COUNT(DISTINCT v.id) as new_vulnerabilities,
+        COUNT(DISTINCT CASE WHEN vi.status = 'resolved' THEN v.id END) as resolved,
+        COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' THEN v.id END) as critical,
+        COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' THEN v.id END) as high,
+        COUNT(DISTINCT CASE WHEN v.severity = 'MEDIUM' THEN v.id END) as medium,
+        COUNT(DISTINCT CASE WHEN v.severity = 'LOW' THEN v.id END) as low
+      FROM date_series ds
+      LEFT JOIN vulnerabilities v ON v.first_detected::date = ds.date
+      LEFT JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      LEFT JOIN workloads w ON vi.workload_id = w.id
+      WHERE 1=1 ${namespaceCondition}
+      GROUP BY ds.date
+      ORDER BY ds.date ASC
+      `,
+      queryParams
+    );
+
+    return trends;
+  }
+
+  /**
+   * Get risk assessment report
+   */
+  async getRiskAssessmentReport(params: {
+    namespace?: string;
+    startDate: Date;
+    endDate: Date;
+  }): Promise<any> {
+    const namespaceCondition = params.namespace ? 'AND w.namespace = $3' : '';
+    const queryParams: any[] = [params.startDate, params.endDate];
+    if (params.namespace) {
+      queryParams.push(params.namespace);
+    }
+
+    const riskData = await this.queryMany(
+      `
+      SELECT
+        v.severity,
+        v.cvss_score,
+        COUNT(DISTINCT v.id) as count,
+        COUNT(DISTINCT w.id) as affected_workloads,
+        COUNT(DISTINCT w.namespace) as affected_namespaces,
+        AVG(EXTRACT(EPOCH FROM (NOW() - v.first_detected)) / 86400)::int as avg_age_days
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
+      WHERE v.first_detected BETWEEN $1 AND $2
+        AND (vi.status = 'open' OR vi.status IS NULL)
+        ${namespaceCondition}
+      GROUP BY v.severity, v.cvss_score
+      ORDER BY v.severity, v.cvss_score DESC
+      `,
+      queryParams
+    );
+
+    const topRisks = await this.queryMany(
+      `
+      SELECT
+        v.cve_id,
+        v.severity,
+        v.cvss_score,
+        v.title,
+        COUNT(DISTINCT w.id) as affected_workloads,
+        array_agg(DISTINCT w.namespace) as namespaces
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
+      WHERE v.first_detected BETWEEN $1 AND $2
+        AND (vi.status = 'open' OR vi.status IS NULL)
+        AND v.severity IN ('CRITICAL', 'HIGH')
+        ${namespaceCondition}
+      GROUP BY v.id, v.cve_id, v.severity, v.cvss_score, v.title
+      ORDER BY v.severity, affected_workloads DESC
+      LIMIT 10
+      `,
+      queryParams
+    );
+
+    return {
+      risk_distribution: riskData,
+      top_risks: topRisks,
+      generated_at: new Date().toISOString()
+    };
+  }
+
+  /**
+   * Get SLA performance report
+   */
+  async getSLAPerformanceReport(params: {
+    namespace?: string;
+    startDate: Date;
+    endDate: Date;
+  }): Promise<any> {
+    const namespaceCondition = params.namespace ? 'AND w.namespace = $3' : '';
+    const queryParams: any[] = [params.startDate, params.endDate];
+    if (params.namespace) {
+      queryParams.push(params.namespace);
+    }
+
+    const slaData = await this.queryOne(
+      `
+      SELECT
+        COUNT(DISTINCT CASE
+          WHEN v.severity = 'CRITICAL' AND
+               vi.status = 'resolved' AND
+               EXTRACT(EPOCH FROM (vi.resolved_at - v.first_detected)) / 86400 <= 7
+          THEN v.id END) as critical_within_sla,
+        COUNT(DISTINCT CASE
+          WHEN v.severity = 'CRITICAL'
+          THEN v.id END) as total_critical,
+        COUNT(DISTINCT CASE
+          WHEN v.severity = 'HIGH' AND
+               vi.status = 'resolved' AND
+               EXTRACT(EPOCH FROM (vi.resolved_at - v.first_detected)) / 86400 <= 30
+          THEN v.id END) as high_within_sla,
+        COUNT(DISTINCT CASE
+          WHEN v.severity = 'HIGH'
+          THEN v.id END) as total_high,
+        AVG(CASE
+          WHEN v.severity = 'CRITICAL' AND vi.status = 'resolved'
+          THEN EXTRACT(EPOCH FROM (vi.resolved_at - v.first_detected)) / 86400
+          ELSE NULL END)::numeric(10,2) as avg_critical_resolution_days,
+        AVG(CASE
+          WHEN v.severity = 'HIGH' AND vi.status = 'resolved'
+          THEN EXTRACT(EPOCH FROM (vi.resolved_at - v.first_detected)) / 86400
+          ELSE NULL END)::numeric(10,2) as avg_high_resolution_days
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
+      WHERE v.first_detected BETWEEN $1 AND $2
+        ${namespaceCondition}
+      `,
+      queryParams
+    );
+
+    return {
+      critical_sla_compliance: slaData?.total_critical > 0 ?
+        Math.round((slaData.critical_within_sla / slaData.total_critical) * 100) : 0,
+      high_sla_compliance: slaData?.total_high > 0 ?
+        Math.round((slaData.high_within_sla / slaData.total_high) * 100) : 0,
+      avg_critical_resolution_days: parseFloat(slaData?.avg_critical_resolution_days || '0'),
+      avg_high_resolution_days: parseFloat(slaData?.avg_high_resolution_days || '0'),
+      total_critical: parseInt(slaData?.total_critical || '0'),
+      total_high: parseInt(slaData?.total_high || '0'),
+      generated_at: new Date().toISOString()
+    };
+  }
+
+  /**
+   * Convert data to CSV format
+   */
+  convertToCSV(data: any[]): string {
+    if (!data || data.length === 0) {
+      return '';
+    }
+
+    // Get headers from first object
+    const headers = Object.keys(data[0]);
+    const csvHeaders = headers.join(',');
+
+    // Convert each row to CSV
+    const csvRows = data.map(row => {
+      return headers.map(header => {
+        const value = row[header];
+        // Escape quotes and wrap in quotes if contains comma or newline
+        if (value === null || value === undefined) {
+          return '';
+        }
+        const stringValue = String(value);
+        if (stringValue.includes(',') || stringValue.includes('\n') || stringValue.includes('"')) {
+          return `"${stringValue.replace(/"/g, '""')}"`;
+        }
+        return stringValue;
+      }).join(',');
+    });
+
+    return [csvHeaders, ...csvRows].join('\n');
   }
 
   /**

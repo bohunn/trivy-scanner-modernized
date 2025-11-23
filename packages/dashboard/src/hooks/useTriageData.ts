@@ -1,12 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import apiService from '../services/api';
+import { triageService } from '../services/api';
 import { TriageSession } from '../types';
 
 // Hook for managing triage sessions
 export function useTriageSessions() {
   return useQuery({
     queryKey: ['enhanced-triage-sessions'],
-    queryFn: () => apiService.getTriageSessions()
+    queryFn: () => triageService.getSessions()
   });
 }
 
@@ -14,7 +14,7 @@ export function useTriageSessions() {
 export function useTriageReport(days: number, namespace?: string, enabled = true) {
   return useQuery({
     queryKey: ['triage-report', days, namespace],
-    queryFn: () => apiService.getTriageReport(days, namespace),
+    queryFn: () => triageService.getTriageReport(days, namespace),
     enabled
   });
 }
@@ -23,7 +23,7 @@ export function useTriageReport(days: number, namespace?: string, enabled = true
 export function useTriagePreparations(sessionId: number | undefined, enabled = false) {
   return useQuery({
     queryKey: ['triage-preparations', sessionId],
-    queryFn: () => apiService.getTriagePreparations(sessionId!),
+    queryFn: () => triageService.getSessionPreparations(sessionId!),
     enabled: enabled && !!sessionId
   });
 }
@@ -32,7 +32,7 @@ export function useTriagePreparations(sessionId: number | undefined, enabled = f
 export function useTriageBulkPlans(sessionId: number | undefined) {
   return useQuery({
     queryKey: ['triage-bulk-plans', sessionId],
-    queryFn: () => apiService.getTriageBulkPlans(sessionId!),
+    queryFn: () => triageService.getSessionBulkPlans(sessionId!),
     enabled: !!sessionId
   });
 }
@@ -41,7 +41,7 @@ export function useTriageBulkPlans(sessionId: number | undefined) {
 export function useTriageSessionMetrics(sessionId: number | undefined, enabled = false) {
   return useQuery({
     queryKey: ['triage-session-metrics', sessionId],
-    queryFn: () => apiService.getTriageSessionMetrics(sessionId!),
+    queryFn: () => triageService.getSessionMetrics(sessionId!),
     enabled: enabled && !!sessionId
   });
 }
@@ -58,11 +58,11 @@ export function useCreateTriageSession(onSessionCreated?: (session: TriageSessio
       prep_notes?: string;
       attendees?: string[];
       notes?: string;
-    }) => apiService.createTriageSession(sessionData),
+    }) => triageService.createSession(sessionData),
     onSuccess: async (data) => {
       queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
       if (onSessionCreated) {
-        const session = await apiService.getTriageSessionById(data.id);
+        const session = await triageService.getSessionById(data.id);
         onSessionCreated(session);
       }
     }
@@ -75,11 +75,11 @@ export function useUpdateSessionStatus(currentSessionId?: number, onStatusUpdate
 
   return useMutation({
     mutationFn: ({ sessionId, status, user }: { sessionId: number; status: string; user?: string }) =>
-      apiService.updateTriageSessionStatus(sessionId, status, user),
+      triageService.updateSessionStatus(sessionId, status, user),
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ['enhanced-triage-sessions'] });
       if (currentSessionId && onStatusUpdated) {
-        const session = await apiService.getTriageSessionById(currentSessionId);
+        const session = await triageService.getSessionById(currentSessionId);
         onStatusUpdated(session);
       }
     }
@@ -99,7 +99,7 @@ export function useCreateTriagePreparation() {
       preliminary_decision?: string;
       priority_flag?: string;
       prep_by: string;
-    }) => apiService.createTriagePreparation(prepData),
+    }) => triageService.createPreparation(prepData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['triage-preparations'] });
     }
@@ -118,7 +118,7 @@ export function useCreateTriageBulkPlan() {
       filters: any;
       action: string;
       metadata?: any;
-    }) => apiService.createTriageBulkPlan(planData),
+    }) => triageService.createBulkPlan(planData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['triage-bulk-plans'] });
     }
@@ -130,8 +130,8 @@ export function useExecuteBulkPlan() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ sessionId, planId }: { sessionId: number; planId: number }) =>
-      apiService.executeTriageBulkPlan(sessionId, planId),
+    mutationFn: ({ planId, executedBy = 'System' }: { sessionId?: number; planId: number; executedBy?: string }) =>
+      triageService.executeBulkPlan(planId, executedBy),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['triage-bulk-plans'] });
       queryClient.invalidateQueries({ queryKey: ['triage-decisions'] });
@@ -152,7 +152,7 @@ export function useCreateTriageDecision() {
       assigned_to?: string;
       target_date?: string;
       priority?: string;
-    }) => apiService.createTriageDecision(decisionData),
+    }) => triageService.createDecision(decisionData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['triage-decisions'] });
       queryClient.invalidateQueries({ queryKey: ['triage-session-metrics'] });
@@ -164,7 +164,7 @@ export function useCreateTriageDecision() {
 export function useTriageDecisions(sessionId: number | undefined) {
   return useQuery({
     queryKey: ['triage-decisions', sessionId],
-    queryFn: () => apiService.getTriageDecisions(sessionId!),
+    queryFn: () => triageService.getSessionDecisions(sessionId!),
     enabled: !!sessionId
   });
 }

@@ -1,21 +1,5 @@
 describe('Database Query Parameter Logic', () => {
-  describe('pagination calculations', () => {
-    it('should calculate correct offset for pagination', () => {
-      const page = 5;
-      const limit = 20;
-      const offset = (page - 1) * limit;
-
-      expect(offset).toBe(80);
-    });
-
-    it('should handle first page correctly', () => {
-      const page = 1;
-      const limit = 50;
-      const offset = (page - 1) * limit;
-
-      expect(offset).toBe(0);
-    });
-
+  describe('query building', () => {
     it('should build correct parameter arrays for filters', () => {
       const conditions: string[] = [];
       const params: any[] = [];

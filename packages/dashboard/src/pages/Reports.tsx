@@ -11,7 +11,7 @@ import jsPDF from 'jspdf';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
-import apiService from '../services/api';
+import { reportService } from '../services/api';
 import { formatDate, formatRelativeTime } from '../utils';
 
 const SEVERITY_COLORS = {
@@ -68,9 +68,10 @@ export function Reports() {
   };
 
   // Fetch available namespaces for selection
+  // TODO: Replace with actual namespace endpoint when available
   const { data: namespacesData } = useQuery({
     queryKey: ['available-namespaces'],
-    queryFn: () => apiService.getNamespaceComparisonReport()
+    queryFn: () => reportService.getVulnerabilityReport({ limit: 1 })
   });
 
   // Update available namespaces when data changes
@@ -83,7 +84,7 @@ export function Reports() {
 
   const { data: vulnerabilityReport, isLoading: vulnLoading } = useQuery({
     queryKey: ['vulnerability-report', dateRange, selectedNamespace, selectedSeverities, selectedNamespaces],
-    queryFn: () => apiService.getVulnerabilityReport({
+    queryFn: () => reportService.getVulnerabilityReport({
       ...getDateRange(),
       severity: selectedSeverities.length > 0 ? selectedSeverities : undefined,
       namespaces: selectedNamespaces.length > 0 ? selectedNamespaces : undefined
@@ -93,7 +94,7 @@ export function Reports() {
 
   const { data: progressReport, isLoading: progressLoading } = useQuery({
     queryKey: ['progress-report', dateRange, selectedNamespace],
-    queryFn: () => apiService.getVulnerabilityTrendsReport({
+    queryFn: () => reportService.getTrends({
       days: dateRange,
       granularity: 'weekly',
       namespace: selectedNamespace || undefined
@@ -101,16 +102,17 @@ export function Reports() {
     enabled: selectedReport === 'progress'
   });
 
+  // TODO: Replace with actual namespace comparison endpoint when available
   const { data: namespaceReport, isLoading: namespaceLoading } = useQuery({
     queryKey: ['namespace-report'],
-    queryFn: () => apiService.getNamespaceComparisonReport(),
+    queryFn: () => reportService.getVulnerabilityReport({}),
     enabled: selectedReport === 'namespace'
   });
 
   const handleDownloadCSV = async () => {
     if (selectedReport === 'vulnerability') {
       try {
-        const csvData = await apiService.downloadVulnerabilityReport({
+        const csvData = await reportService.downloadReportCSV('vulnerabilities', {
           ...getDateRange(),
           severity: selectedSeverities.length > 0 ? selectedSeverities : undefined,
           namespaces: selectedNamespaces.length > 0 ? selectedNamespaces : undefined
