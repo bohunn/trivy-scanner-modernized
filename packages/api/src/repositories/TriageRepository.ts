@@ -42,14 +42,25 @@ export class TriageRepository extends BaseRepository {
     const decisions = await this.queryMany<TriageDecision>(
       `
       SELECT
-        td.*,
+        td.id,
+        td.session_id as triage_session_id,
+        td.vulnerability_id,
+        td.decision as status,
+        td.assigned_to,
+        td.target_date,
+        td.notes,
+        td.created_at,
         v.cve_id,
         v.package_name,
+        v.package_version,
         v.severity,
         v.title,
+        v.fixed_version,
         r.id as remediation_id,
         r.status as remediation_status,
-        r.priority as remediation_priority
+        r.priority as remediation_priority,
+        r.target_date as remediation_target_date,
+        r.assigned_to as remediation_assigned_to
       FROM triage_decisions td
       JOIN vulnerabilities v ON td.vulnerability_id = v.id
       LEFT JOIN remediations r ON td.id = r.triage_decision_id
@@ -278,7 +289,14 @@ export class TriageRepository extends BaseRepository {
     const decisions = await this.queryMany<TriageDecision>(
       `
       SELECT
-        td.*,
+        td.id,
+        td.session_id as triage_session_id,
+        td.vulnerability_id,
+        td.decision as status,
+        td.assigned_to,
+        td.target_date,
+        td.notes,
+        td.created_at,
         v.cve_id,
         v.package_name,
         v.package_version,
@@ -286,7 +304,10 @@ export class TriageRepository extends BaseRepository {
         v.title,
         v.fixed_version,
         r.id as remediation_id,
-        r.status as remediation_status
+        r.status as remediation_status,
+        r.priority as remediation_priority,
+        r.target_date as remediation_target_date,
+        r.assigned_to as remediation_assigned_to
       FROM triage_decisions td
       JOIN vulnerabilities v ON td.vulnerability_id = v.id
       LEFT JOIN remediations r ON td.id = r.triage_decision_id
@@ -508,15 +529,15 @@ export class TriageRepository extends BaseRepository {
         ts.status,
         COUNT(DISTINCT td.id) as decisions_made,
         COUNT(DISTINCT tp.id) as preparations_count,
-        COUNT(DISTINCT CASE WHEN td.status = 'needs_remediation' THEN td.id END) as needs_remediation,
-        COUNT(DISTINCT CASE WHEN td.status = 'accepted_risk' THEN td.id END) as accepted_risk,
-        COUNT(DISTINCT CASE WHEN td.status = 'false_positive' THEN td.id END) as false_positive,
+        COUNT(DISTINCT CASE WHEN td.decision = 'needs_remediation' THEN td.id END) as needs_remediation,
+        COUNT(DISTINCT CASE WHEN td.decision = 'accepted_risk' THEN td.id END) as accepted_risk,
+        COUNT(DISTINCT CASE WHEN td.decision = 'false_positive' THEN td.id END) as false_positive,
         COUNT(DISTINCT tbp.id) as bulk_plans_count,
         COUNT(DISTINCT CASE WHEN tbp.executed = true THEN tbp.id END) as bulk_plans_executed
       FROM triage_sessions ts
-      LEFT JOIN triage_decisions td ON ts.id = td.triage_session_id
-      LEFT JOIN triage_preparations tp ON ts.id = tp.triage_session_id
-      LEFT JOIN triage_bulk_plans tbp ON ts.id = tbp.triage_session_id
+      LEFT JOIN triage_decisions td ON ts.id = td.session_id
+      LEFT JOIN triage_preparations tp ON ts.id = tp.session_id
+      LEFT JOIN triage_bulk_plans tbp ON ts.id = tbp.session_id
       WHERE ts.id = $1
       GROUP BY ts.id
       `,

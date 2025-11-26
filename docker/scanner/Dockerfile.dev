@@ -15,12 +15,16 @@ RUN curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/
 # Copy package files
 COPY package.json package-lock.json ./
 COPY packages/scanner/package.json ./packages/scanner/
+COPY packages/types/package.json ./packages/types/
+
+# Copy root tsconfig (needed by types package)
+COPY tsconfig.json ./
+
+# Copy types package source
+COPY packages/types/ ./packages/types/
 
 # Install all dependencies (including dev dependencies)
 RUN npm ci
-
-# Copy TypeScript config
-COPY tsconfig.json ./
 
 # Create necessary directories
 RUN mkdir -p /tmp/trivy /app/config

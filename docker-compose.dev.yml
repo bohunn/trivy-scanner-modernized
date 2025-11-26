@@ -12,8 +12,9 @@ services:
       - "5433:5432"
     volumes:
       - postgres_data_dev:/var/lib/postgresql/data
-      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./database/migrations:/docker-entrypoint-initdb.d/migrations:ro
+      - ./database/02-run-migrations.sql:/docker-entrypoint-initdb.d/02-run-migrations.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U trivy -d trivy_scanner"]
       interval: 10s
@@ -40,6 +41,7 @@ services:
       # Mount source code for hot reloading
       - ./packages/api/src:/app/packages/api/src:ro
       - ./packages/api/package.json:/app/packages/api/package.json:ro
+      - ./packages/types:/app/packages/types:ro
       - ./database:/app/database:ro
       - ./docker/postgres:/app/docker/postgres:ro
       # Exclude node_modules
@@ -71,10 +73,12 @@ services:
       - NODE_ENV=development
       - SCAN_INTERVAL=300000  # 5 minutes for dev
       - SCHEDULE=*/5 * * * *  # Every 5 minutes
+      - MOCK_SCAN_MODE=${MOCK_SCAN_MODE:-false}  # Set to true for local dev without K8s
     volumes:
       # Mount source code for hot reloading
       - ./packages/scanner/src:/app/packages/scanner/src:ro
       - ./packages/scanner/package.json:/app/packages/scanner/package.json:ro
+      - ./packages/types:/app/packages/types:ro
       - ./config:/app/config:ro
       - trivy_cache_dev:/tmp/trivy
       # Exclude node_modules
@@ -103,6 +107,7 @@ services:
     volumes:
       # Mount source code for hot reloading
       - ./packages/dashboard:/app/packages/dashboard:ro
+      - ./packages/types:/app/packages/types:ro
       # Exclude node_modules and dist
       - dashboard_node_modules:/app/node_modules
       - dashboard_package_node_modules:/app/packages/dashboard/node_modules

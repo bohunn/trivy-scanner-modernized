@@ -13,6 +13,7 @@ import scansRouter from './routes/scans';
 import scanIngestRouter from './routes/scanIngest';
 import triageRouter from './routes/triage';
 import reportsRouter from './routes/reports';
+import remediationsRouter from './routes/remediations';
 import logger from './utils/logger';
 
 dotenv.config();
@@ -73,6 +74,7 @@ app.use('/api/v1/scans', scansRouter);
 app.use('/api/v1/scans', scanIngestRouter);
 app.use('/api/v1/triage', triageRouter);
 app.use('/api/v1/reports', reportsRouter);
+app.use('/api/v1/remediations', remediationsRouter);
 
 app.use((req, res) => {
   res.status(404).json({

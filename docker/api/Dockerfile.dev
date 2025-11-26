@@ -27,10 +27,6 @@ RUN npm ci
 # Build types package
 RUN npm run build:types
 
-# Copy database and docker files (these don't change often)
-COPY database/ ./database/
-COPY docker/postgres/init.sql ./docker/postgres/
-
 # Expose ports
 EXPOSE 3001 9229
 

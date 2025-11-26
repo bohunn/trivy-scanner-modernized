@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
       - name: dashboard
-        image: bohunn/trivy-scanner-modernized-dashboard:sha-398f7f6
+        image: bohunn/trivy-scanner-modernized-dashboard:sha-2a54d8a
         env:
         - name: API_URL
           value: "http://trivy-api:3001"

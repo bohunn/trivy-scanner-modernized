@@ -1,5 +1,5 @@
 import { BaseRepository } from './BaseRepository';
-import { Remediation } from '@trivy-scanner/types';
+import { Remediation, RemediationComment, RemediationWithDetails } from '@trivy-scanner/types';
 import { SqlParams } from '../types/express';
 import logger from '../utils/logger';
 
@@ -148,9 +148,11 @@ export class RemediationRepository extends BaseRepository {
     ];
 
     for (const field of allowedFields) {
-      if (updates[field as keyof Remediation] !== undefined) {
+      const value = updates[field as keyof Remediation];
+      if (value !== undefined) {
         updateFields.push(`${field} = $${paramIndex++}`);
-        params.push(updates[field as keyof Remediation]);
+        // Cast to allowed SQL param types (comments array is not in allowedFields)
+        params.push(value as string | number | boolean | null);
       }
     }
 
@@ -380,5 +382,151 @@ export class RemediationRepository extends BaseRepository {
     }
 
     return this.getRowCount(result);
+  }
+
+  /**
+   * Get remediations for a vulnerability with full details (for history view)
+   */
+  async getRemediationsWithDetailsByVulnerability(vulnerabilityId: number): Promise<RemediationWithDetails[]> {
+    const remediations = await this.queryMany<RemediationWithDetails>(
+      `
+      SELECT
+        r.*,
+        json_build_object(
+          'id', v.id,
+          'cve_id', v.cve_id,
+          'package_name', v.package_name,
+          'package_version', v.package_version,
+          'severity', v.severity,
+          'title', v.title,
+          'fixed_version', v.fixed_version
+        ) as vulnerability,
+        json_build_object(
+          'id', td.id,
+          'status', td.decision,
+          'notes', td.notes,
+          'created_at', td.created_at
+        ) as triage_decision,
+        json_build_object(
+          'id', ts.id,
+          'session_date', ts.session_date,
+          'status', ts.status,
+          'attendees', ts.attendees
+        ) as triage_session
+      FROM remediations r
+      JOIN vulnerabilities v ON r.vulnerability_id = v.id
+      LEFT JOIN triage_decisions td ON r.triage_decision_id = td.id
+      LEFT JOIN triage_sessions ts ON td.session_id = ts.id
+      WHERE r.vulnerability_id = $1
+      ORDER BY r.created_at DESC
+      `,
+      [vulnerabilityId]
+    );
+
+    // Load comments for each remediation
+    for (const remediation of remediations) {
+      if (remediation.id) {
+        remediation.comments = await this.getCommentsByRemediationId(remediation.id);
+      }
+    }
+
+    return remediations;
+  }
+
+  /**
+   * Get comments for a remediation
+   */
+  async getCommentsByRemediationId(remediationId: number): Promise<RemediationComment[]> {
+    const comments = await this.queryMany<RemediationComment>(
+      `
+      SELECT id, remediation_id, author, comment, created_at
+      FROM remediation_comments
+      WHERE remediation_id = $1
+      ORDER BY created_at ASC
+      `,
+      [remediationId]
+    );
+
+    return comments;
+  }
+
+  /**
+   * Add a comment to a remediation
+   */
+  async addComment(remediationId: number, author: string, comment: string): Promise<RemediationComment> {
+    const result = await this.queryOne<RemediationComment>(
+      `
+      INSERT INTO remediation_comments (remediation_id, author, comment, created_at)
+      VALUES ($1, $2, $3, NOW())
+      RETURNING id, remediation_id, author, comment, created_at
+      `,
+      [remediationId, author, comment]
+    );
+
+    if (!result) {
+      throw new Error('Failed to add comment');
+    }
+
+    logger.info(`Added comment to remediation ${remediationId} by ${author}`);
+    return result;
+  }
+
+  /**
+   * Get active remediation for a vulnerability (most recent non-completed/abandoned)
+   */
+  async getActiveRemediationForVulnerability(vulnerabilityId: number): Promise<Remediation | null> {
+    const remediation = await this.queryOne<Remediation>(
+      `
+      SELECT *
+      FROM remediations
+      WHERE vulnerability_id = $1
+        AND status NOT IN ('completed', 'abandoned')
+      ORDER BY created_at DESC
+      LIMIT 1
+      `,
+      [vulnerabilityId]
+    );
+
+    return remediation;
+  }
+
+  /**
+   * Close active remediations for a vulnerability (used when auto-resolved)
+   */
+  async closeRemediationsForVulnerability(
+    vulnerabilityId: number,
+    completionMethod: 'auto_resolved' | 'manual' | 'version_upgrade' = 'auto_resolved'
+  ): Promise<number> {
+    const result = await this.query(
+      `
+      UPDATE remediations
+      SET status = 'completed',
+          completed_at = NOW(),
+          completion_method = $2,
+          updated_at = NOW()
+      WHERE vulnerability_id = $1
+        AND status NOT IN ('completed', 'abandoned')
+      `,
+      [vulnerabilityId, completionMethod]
+    );
+
+    const count = this.getRowCount(result);
+    if (count > 0) {
+      logger.info(`Auto-closed ${count} remediation(s) for vulnerability ${vulnerabilityId}`);
+
+      // Add system comment about auto-resolution
+      const remediations = await this.getRemediationsByVulnerability(vulnerabilityId);
+      for (const r of remediations) {
+        if (r.id && r.status === 'completed' && r.completion_method === completionMethod) {
+          await this.addComment(
+            r.id,
+            'system',
+            `Remediation automatically closed: vulnerability no longer detected in latest scan.`
+          );
+        }
+      }
+    }
+
+    return count;
   }
 }

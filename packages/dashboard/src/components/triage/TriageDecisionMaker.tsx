@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { CheckCircle, X, AlertTriangle, Shield, MessageSquare, User, Calendar, ExternalLink } from 'lucide-react';
+import { CheckCircle, X, AlertTriangle, Shield, MessageSquare, User, Calendar, ExternalLink, FileText } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -167,7 +167,16 @@ export function TriageDecisionMaker({
 
               {/* Portal Links */}
               <div className="flex flex-wrap gap-2 pt-2 border-t">
-                <span className="text-xs font-medium text-gray-600 self-center">References:</span>
+                <span className="text-xs font-medium text-gray-600 self-center">Links:</span>
+                <a
+                  href={`/vulnerabilities/${currentPrep.vulnerability_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded border border-indigo-200 font-medium"
+                >
+                  <FileText className="w-3 h-3" />
+                  View Details
+                </a>
                 {(currentPrep as any).primary_url && (
                   <a
                     href={(currentPrep as any).primary_url}
@@ -176,7 +185,7 @@ export function TriageDecisionMaker({
                     className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 rounded border border-blue-200"
                   >
                     <ExternalLink className="w-3 h-3" />
-                    Primary
+                    Advisory
                   </a>
                 )}
                 <a

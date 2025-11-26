@@ -27,7 +27,7 @@ spec:
         fsGroup: 1001
       containers:
       - name: dashboard
-        image: bohunn/trivy-scanner-modernized-dashboard:sha-abb479f
+        image: bohunn/trivy-scanner-modernized-dashboard:sha-2a54d8a
         ports:
         - containerPort: 8080  # OpenShift non-root port
           name: http

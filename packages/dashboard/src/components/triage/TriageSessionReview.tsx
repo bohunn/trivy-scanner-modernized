@@ -1,4 +1,5 @@
-import { AlertTriangle, Shield, MessageSquare, User, Calendar, FileText } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, Shield, MessageSquare, User, Calendar, FileText, ExternalLink, ClipboardList } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { SEVERITY_COLORS } from '../../constants/colors';
@@ -22,6 +23,12 @@ interface TriageDecision {
   severity?: string;
   title?: string;
   fixed_version?: string;
+  // Joined data from remediation
+  remediation_id?: number;
+  remediation_status?: string;
+  remediation_priority?: string;
+  remediation_target_date?: string;
+  remediation_assigned_to?: string;
 }
 
 interface TriageSessionReviewProps {
@@ -163,9 +170,13 @@ export function TriageSessionReview({
                           </Badge>
                           <div>
                             <div className="flex items-center gap-2">
-                              <h4 className="font-medium text-gray-900">
+                              <Link
+                                to={`/vulnerabilities/${decision.vulnerability_id}`}
+                                className="font-medium text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1"
+                              >
                                 {decision.cve_id || 'Unknown CVE'}
-                              </h4>
+                                <ExternalLink className="w-3 h-3" />
+                              </Link>
                             </div>
                             <p className="text-sm text-gray-600 mt-1">
                               {decision.package_name}
@@ -190,27 +201,64 @@ export function TriageSessionReview({
                       {/* Decision Details */}
                       {decision.status === 'needs_remediation' && (
                         <div className="bg-green-50 border border-green-200 rounded p-3 space-y-2">
+                          <div className="flex items-center gap-2 mb-2">
+                            <ClipboardList className="w-4 h-4 text-green-600" />
+                            <span className="text-sm font-medium text-green-800">Remediation Plan</span>
+                            {decision.remediation_status && (
+                              <Badge
+                                variant="info"
+                                className={`text-xs ml-auto ${
+                                  decision.remediation_status === 'completed'
+                                    ? 'bg-green-200 text-green-900'
+                                    : decision.remediation_status === 'in_progress'
+                                    ? 'bg-yellow-200 text-yellow-900'
+                                    : decision.remediation_status === 'abandoned'
+                                    ? 'bg-gray-200 text-gray-700'
+                                    : 'bg-blue-200 text-blue-900'
+                                }`}
+                              >
+                                {decision.remediation_status === 'in_progress' ? 'In Progress' :
+                                 decision.remediation_status === 'completed' ? 'Completed' :
+                                 decision.remediation_status === 'abandoned' ? 'Abandoned' : 'Planned'}
+                              </Badge>
+                            )}
+                          </div>
                           <div className="grid grid-cols-3 gap-3 text-sm">
-                            {decision.assigned_to && (
+                            {(decision.remediation_assigned_to || decision.assigned_to) && (
                               <div className="flex items-center gap-1">
                                 <User className="w-3 h-3 text-green-600" />
-                                <span className="text-gray-700">Assigned to: {decision.assigned_to}</span>
+                                <span className="text-gray-700">
+                                  Assigned: {decision.remediation_assigned_to || decision.assigned_to}
+                                </span>
                               </div>
                             )}
-                            {decision.target_date && (
+                            {(decision.remediation_target_date || decision.target_date) && (
                               <div className="flex items-center gap-1">
                                 <Calendar className="w-3 h-3 text-green-600" />
-                                <span className="text-gray-700">Target: {formatDate(decision.target_date)}</span>
+                                <span className="text-gray-700">
+                                  Target: {formatDate((decision.remediation_target_date || decision.target_date)!)}
+                                </span>
                               </div>
                             )}
-                            {decision.priority && (
+                            {(decision.remediation_priority || decision.priority) && (
                               <div>
-                                <Badge variant="info" className="text-xs">
-                                  Priority: {decision.priority}
+                                <Badge variant="info" className="text-xs capitalize">
+                                  {decision.remediation_priority || decision.priority}
                                 </Badge>
                               </div>
                             )}
                           </div>
+                          {decision.remediation_id && (
+                            <div className="mt-2 pt-2 border-t border-green-200">
+                              <Link
+                                to={`/vulnerabilities/${decision.vulnerability_id}`}
+                                className="text-xs text-green-700 hover:text-green-900 hover:underline flex items-center gap-1"
+                              >
+                                View Remediation Details
+                                <ExternalLink className="w-3 h-3" />
+                              </Link>
+                            </div>
+                          )}
                         </div>
                       )}
 

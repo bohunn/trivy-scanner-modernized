@@ -244,7 +244,7 @@ export function TriagePreparation({
                         onClick={() => toggleExpanded(group.cveId)}
                         className="text-sm text-gray-600 hover:text-gray-800"
                       >
-                        {isExpanded ? '▼' : '▶'} {group.totalWorkloads} affected workloads
+                        {isExpanded ? '▼' : '▶'} Affected workloads count: {group.totalWorkloads}
                       </button>
                       {isExpanded && (
                         <div className="mt-2 space-y-2">

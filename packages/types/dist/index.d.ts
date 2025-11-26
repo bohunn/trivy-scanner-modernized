@@ -93,6 +93,14 @@ export interface Remediation {
     notes?: string;
     created_at?: string;
     updated_at?: string;
+    comments?: RemediationComment[];
+}
+export interface RemediationComment {
+    id?: number;
+    remediation_id: number;
+    author: string;
+    comment: string;
+    created_at: string;
 }
 export interface TriageSession {
     id?: number;
@@ -222,6 +230,11 @@ export interface TriageSessionWithDecisions extends TriageSession {
 export interface TriageDecisionWithDetails extends TriageDecision {
     vulnerability: Vulnerability;
     remediation?: Remediation;
+}
+export interface RemediationWithDetails extends Remediation {
+    vulnerability?: Vulnerability;
+    triage_decision?: TriageDecision;
+    triage_session?: TriageSession;
 }
 export interface ReportMetadata {
     id?: number;

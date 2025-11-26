@@ -246,6 +246,49 @@ export class Database {
       [workloadId, currentVulnerabilityIds.length > 0 ? currentVulnerabilityIds : null]
     );
 
+    // Auto-close any active remediations for the resolved vulnerabilities
+    if (result.rows && result.rows.length > 0) {
+      const resolvedVulnIds = result.rows.map((r: { vulnerability_id: number }) => r.vulnerability_id);
+      await this.autoCloseRemediations(resolvedVulnIds);
+    }
+
     return result.rowCount || 0;
+  }
+
+  /**
+   * Auto-close active remediations for resolved vulnerabilities
+   * @param vulnerabilityIds - Array of vulnerability IDs that have been resolved
+   */
+  async autoCloseRemediations(vulnerabilityIds: number[]): Promise<void> {
+    if (vulnerabilityIds.length === 0) return;
+
+    // Close active remediations
+    const closeResult = await this.query(
+      `
+      UPDATE remediations
+      SET
+        status = 'completed',
+        completed_at = NOW(),
+        completion_method = 'auto_resolved',
+        updated_at = NOW()
+      WHERE vulnerability_id = ANY($1::integer[])
+        AND status NOT IN ('completed', 'abandoned')
+      RETURNING id
+      `,
+      [vulnerabilityIds]
+    );
+
+    // Add system comment for each closed remediation
+    if (closeResult.rows && closeResult.rows.length > 0) {
+      for (const row of closeResult.rows) {
+        await this.query(
+          `
+          INSERT INTO remediation_comments (remediation_id, author, comment, created_at)
+          VALUES ($1, 'system', 'Remediation automatically closed: vulnerability no longer detected in latest scan.', NOW())
+          `,
+          [row.id]
+        );
+      }
+    }
   }
 }

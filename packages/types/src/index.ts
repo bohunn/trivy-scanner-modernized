@@ -104,6 +104,15 @@ export interface Remediation {
   notes?: string;
   created_at?: string; // ISO 8601 string
   updated_at?: string; // ISO 8601 string
+  comments?: RemediationComment[];
+}
+
+export interface RemediationComment {
+  id?: number;
+  remediation_id: number;
+  author: string;
+  comment: string;
+  created_at: string; // ISO 8601 string
 }
 
 export interface TriageSession {
@@ -249,6 +258,12 @@ export interface TriageSessionWithDecisions extends TriageSession {
 export interface TriageDecisionWithDetails extends TriageDecision {
   vulnerability: Vulnerability;
   remediation?: Remediation;
+}
+
+export interface RemediationWithDetails extends Remediation {
+  vulnerability?: Vulnerability;
+  triage_decision?: TriageDecision;
+  triage_session?: TriageSession;
 }
 
 // Report types
