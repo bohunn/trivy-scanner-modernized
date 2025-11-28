@@ -64,10 +64,13 @@ router.get(
     const namespace = req.query.namespace as string;
 
     // Get vulnerabilities that need triaging
+    // Sort by first_detected ASC to prioritize older (longer-open) vulnerabilities
     const vulnerabilities = await vulnerabilityRepository.getVulnerabilities({
       status: ['open'],
       namespace,
-      limit: 100
+      limit: 500,
+      sort_by: 'first_detected',
+      sort_order: 'asc'
     });
 
     // Enhance each vulnerability with workload details
