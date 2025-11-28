@@ -151,6 +151,17 @@ export interface TriageDecision {
   remediation?: Remediation;
 }
 
+export interface AffectedWorkload {
+  id: number;
+  name: string;
+  namespace: string;
+  kind: string;
+  image_name?: string;
+  image_tag?: string;
+  instance_id: number;
+  instance_status: string;
+}
+
 export interface TriagePreparation {
   id?: number;
   triage_session_id: number;
@@ -161,6 +172,7 @@ export interface TriagePreparation {
   created_at: string; // ISO 8601 string
   updated_at?: string; // ISO 8601 string
   vulnerability?: Vulnerability;
+  affected_workloads?: AffectedWorkload[];
 }
 
 export interface BulkPlan {

@@ -363,7 +363,7 @@ export class TriageRepository extends BaseRepository {
   }
 
   /**
-   * Get triage preparations for a session
+   * Get triage preparations for a session with affected workloads
    */
   async getTriagePreparations(sessionId: number): Promise<TriagePreparation[]> {
     const preparations = await this.queryMany<TriagePreparation>(
@@ -372,11 +372,33 @@ export class TriageRepository extends BaseRepository {
         tp.*,
         v.cve_id,
         v.package_name,
+        v.package_version,
         v.severity,
         v.title,
         v.description,
         v.fixed_version,
-        v.primary_url
+        v.primary_url,
+        COALESCE(
+          (
+            SELECT json_agg(
+              json_build_object(
+                'id', w.id,
+                'name', w.name,
+                'namespace', w.namespace,
+                'kind', w.kind,
+                'image_name', w.image_name,
+                'image_tag', w.image_tag,
+                'instance_id', vi.id,
+                'instance_status', vi.status
+              ) ORDER BY w.namespace, w.name
+            )
+            FROM vulnerability_instances vi
+            JOIN workloads w ON vi.workload_id = w.id
+            WHERE vi.vulnerability_id = tp.vulnerability_id
+              AND vi.status = 'open'
+          ),
+          '[]'::json
+        ) as affected_workloads
       FROM triage_preparations tp
       JOIN vulnerabilities v ON tp.vulnerability_id = v.id
       WHERE tp.session_id = $1

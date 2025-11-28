@@ -40,4 +40,7 @@
     <!-- Migration 007: Fix updated_at triggers -->
     <include file="changelogs/007-fix-updated-at-triggers.xml" relativeToChangelogFile="true"/>
 
+    <!-- Migration 008: Migrate triage decision and session status values -->
+    <include file="changelogs/008-migrate-triage-values.xml" relativeToChangelogFile="true"/>
+
 </databaseChangeLog>

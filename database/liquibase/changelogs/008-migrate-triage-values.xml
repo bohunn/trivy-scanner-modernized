@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+    Migration 008: Migrate triage decision and session status values
+
+    This migration updates existing data to match the new API schema:
+    - triage_decisions.decision values are updated to new format
+    - triage_sessions.status values are updated to uppercase
+
+    This is safe to run multiple times as updates only affect rows with old values.
+    -->
+
+    <changeSet id="008-migrate-triage-values" author="trivy-scanner">
+        <comment>Migrate triage decision and session status values to new schema format</comment>
+
+        <sqlFile
+            path="../migrations/008_migrate_triage_values.sql"
+            relativeToChangelogFile="true"
+            splitStatements="true"
+            stripComments="false"/>
+
+        <rollback>
+            <comment>Rollback: Revert to old triage decision and session status values</comment>
+            <sql>
+                -- Revert triage_decisions.decision values
+                UPDATE triage_decisions SET decision = 'accept_risk' WHERE decision = 'accepted_risk';
+                UPDATE triage_decisions SET decision = 'remediate' WHERE decision = 'needs_remediation';
+
+                -- Revert triage_sessions.status values
+                UPDATE triage_sessions SET status = 'active' WHERE status = 'ACTIVE';
+                UPDATE triage_sessions SET status = 'completed' WHERE status = 'COMPLETED';
+                UPDATE triage_sessions SET status = 'cancelled' WHERE status = 'CANCELLED';
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

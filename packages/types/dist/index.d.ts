@@ -136,6 +136,16 @@ export interface TriageDecision {
     vulnerability?: Vulnerability;
     remediation?: Remediation;
 }
+export interface AffectedWorkload {
+    id: number;
+    name: string;
+    namespace: string;
+    kind: string;
+    image_name?: string;
+    image_tag?: string;
+    instance_id: number;
+    instance_status: string;
+}
 export interface TriagePreparation {
     id?: number;
     triage_session_id: number;
@@ -146,6 +156,7 @@ export interface TriagePreparation {
     created_at: string;
     updated_at?: string;
     vulnerability?: Vulnerability;
+    affected_workloads?: AffectedWorkload[];
 }
 export interface BulkPlan {
     id?: number;
