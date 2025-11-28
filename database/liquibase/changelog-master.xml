@@ -43,4 +43,7 @@
     <!-- Migration 008: Migrate triage decision and session status values -->
     <include file="changelogs/008-migrate-triage-values.xml" relativeToChangelogFile="true"/>
 
+    <!-- Migration 009: Add remediation_comments table -->
+    <include file="changelogs/009-remediation-comments.xml" relativeToChangelogFile="true"/>
+
 </databaseChangeLog>

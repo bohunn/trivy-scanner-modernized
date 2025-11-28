@@ -9,6 +9,7 @@ import { vulnerabilityService } from '../services/api';
 
 export function Vulnerabilities() {
   const [filters, setFilters] = useState<Filters>({
+    status: ["open"],
     page: 1,
     limit: 25,
     sort_by: 'first_detected',

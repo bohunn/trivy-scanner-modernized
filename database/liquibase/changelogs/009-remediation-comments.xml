@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+    Migration 009: Add remediation_comments table
+
+    Creates an append-only comment log for remediation tracking.
+    This allows multiple comments per remediation with author tracking.
+    -->
+
+    <changeSet id="009-remediation-comments" author="trivy-scanner">
+        <comment>Add remediation_comments table for append-only comment log</comment>
+
+        <sqlFile
+            path="../migrations/009_remediation_comments.sql"
+            relativeToChangelogFile="true"
+            splitStatements="true"
+            stripComments="false"/>
+
+        <rollback>
+            <sql>DROP TABLE IF EXISTS remediation_comments;</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>
