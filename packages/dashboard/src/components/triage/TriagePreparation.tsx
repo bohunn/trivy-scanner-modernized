@@ -23,7 +23,6 @@ interface TriagePreparationProps {
   selectedSeverities: string[];
   onToggleSeverity: (severity: string) => void;
   onAddToSession: (vulnerability: Vulnerability, priority?: string, notes?: string) => void;
-  onAddComment: (vulnId: number, cveId: string) => void;
 }
 
 export function TriagePreparation({
@@ -33,11 +32,32 @@ export function TriagePreparation({
   selectedSeverities,
   onToggleSeverity,
   onAddToSession,
-  onAddComment
 }: TriagePreparationProps) {
   const [expandedCves, setExpandedCves] = useState<Set<string>>(new Set());
+  const [notesInputCve, setNotesInputCve] = useState<string | null>(null);
+  const [notesText, setNotesText] = useState('');
 
   const severities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
+
+  const handleOpenNotesInput = (cveId: string) => {
+    setNotesInputCve(cveId);
+    setNotesText('');
+  };
+
+  const handleCancelNotes = () => {
+    setNotesInputCve(null);
+    setNotesText('');
+  };
+
+  const handleAddWithNotes = (group: GroupedVulnerability) => {
+    group.vulnerabilities.forEach(v => {
+      if (!isVulnerabilityAdded(v.id!)) {
+        onAddToSession(v, 'medium', notesText);
+      }
+    });
+    setNotesInputCve(null);
+    setNotesText('');
+  };
 
   const toggleExpanded = (cveId: string) => {
     setExpandedCves(prev => {
@@ -178,10 +198,13 @@ export function TriagePreparation({
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          group.vulnerabilities.forEach(v =>
-                            onAddToSession(v, 'high', 'Flagged as high priority')
-                          );
+                          group.vulnerabilities.forEach(v => {
+                            if (!isVulnerabilityAdded(v.id!)) {
+                              onAddToSession(v, 'high', 'Flagged as high priority');
+                            }
+                          });
                         }}
+                        disabled={allAdded}
                       >
                         <Flag className="w-4 h-4 mr-1" />
                         High Priority
@@ -189,13 +212,49 @@ export function TriagePreparation({
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => onAddComment(group.representative.id!, group.cveId)}
+                        onClick={() => handleOpenNotesInput(group.cveId)}
+                        disabled={allAdded || notesInputCve === group.cveId}
                       >
                         <MessageSquare className="w-4 h-4 mr-1" />
                         Add Notes
                       </Button>
                     </div>
                   </div>
+
+                  {/* Inline Notes Input */}
+                  {notesInputCve === group.cveId && (
+                    <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <label className="block text-sm font-medium text-blue-800 mb-2">
+                        Preparation Notes
+                      </label>
+                      <textarea
+                        value={notesText}
+                        onChange={(e) => setNotesText(e.target.value)}
+                        placeholder="Add notes for the triage session (e.g., context, priority reasoning, related tickets)..."
+                        className="w-full px-3 py-2 border border-blue-300 rounded-md text-sm focus:ring-blue-500 focus:border-blue-500"
+                        rows={3}
+                        autoFocus
+                      />
+                      <div className="flex justify-end gap-2 mt-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={handleCancelNotes}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => handleAddWithNotes(group)}
+                          disabled={!notesText.trim()}
+                        >
+                          <Plus className="w-4 h-4 mr-1" />
+                          Add with Notes
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* CVE Details */}
                   {group.representative.title && (

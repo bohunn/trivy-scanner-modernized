@@ -130,10 +130,6 @@ export function Triage() {
     dispatch({ type: 'TOGGLE_SEVERITY', payload: severity });
   }, [dispatch]);
 
-  const handleAddComment = useCallback((vulnId: number, cveId: string) => {
-    dispatch({ type: 'SET_COMMENT_MODAL', payload: { vulnId, vulnCve: cveId } });
-  }, [dispatch]);
-
   const handleCreateBulkPlan = useCallback((plan: any) => {
     if (!state.currentSession) return;
 
@@ -291,7 +287,6 @@ export function Triage() {
                   selectedSeverities={state.selectedSeverities}
                   onToggleSeverity={handleToggleSeverity}
                   onAddToSession={handleAddToSession}
-                  onAddComment={handleAddComment}
                 />
               )}
 

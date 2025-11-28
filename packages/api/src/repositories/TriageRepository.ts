@@ -270,11 +270,19 @@ export class TriageRepository extends BaseRepository {
       throw new Error('Failed to create triage decision');
     }
 
-    // Update vulnerability status if needed
-    if (decision.status === 'needs_remediation') {
+    // Update vulnerability_instances status based on decision
+    const statusMap: Record<string, string> = {
+      'needs_remediation': 'triaged',
+      'accepted_risk': 'accepted_risk',
+      'false_positive': 'false_positive',
+      'duplicate': 'false_positive'  // Treat duplicates as false positives
+    };
+
+    const newStatus = statusMap[decision.status];
+    if (newStatus) {
       await this.query(
         'UPDATE vulnerability_instances SET status = $1 WHERE vulnerability_id = $2',
-        ['triaged', decision.vulnerability_id]
+        [newStatus, decision.vulnerability_id]
       );
     }
 
