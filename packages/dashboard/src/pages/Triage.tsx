@@ -86,7 +86,7 @@ export function Triage() {
     return Array.from(grouped.entries()).map(([cveId, vulns]) => ({
       cveId,
       vulnerabilities: vulns,
-      totalWorkloads: vulns.reduce((sum, v) => sum + (v.affected_workloads || 0), 0),
+      totalWorkloads: vulns.reduce((sum, v) => sum + (Number(v.affected_workloads) || 0), 0),
       uniqueVersions: [...new Set(vulns.map(v => v.package_version).filter(Boolean))],
       representative: vulns[0]
     }));

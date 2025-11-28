@@ -1,0 +1,10 @@
+# Mock Scanner Configuration
+# Use this config with MOCK_SCAN_MODE=true for local development without Kubernetes
+# These namespace names must match keys in packages/scanner/src/fixtures/mockScanResults.ts
+
+namespaces:
+  development: "development"
+  staging: "staging"
+
+registries:
+  docker.io: "mockuser"
