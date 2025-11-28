@@ -271,19 +271,21 @@ export class TriageRepository extends BaseRepository {
     }
 
     // Update vulnerability_instances status based on decision
-    const statusMap: Record<string, string> = {
-      'needs_remediation': 'triaged',
-      'accepted_risk': 'accepted_risk',
-      'false_positive': 'false_positive',
-      'duplicate': 'false_positive'  // Treat duplicates as false positives
-    };
+    if (decision.status) {
+      const statusMap: Record<string, string> = {
+        'needs_remediation': 'triaged',
+        'accepted_risk': 'accepted_risk',
+        'false_positive': 'false_positive',
+        'duplicate': 'false_positive'  // Treat duplicates as false positives
+      };
 
-    const newStatus = statusMap[decision.status];
-    if (newStatus) {
-      await this.query(
-        'UPDATE vulnerability_instances SET status = $1 WHERE vulnerability_id = $2',
-        [newStatus, decision.vulnerability_id]
-      );
+      const newStatus = statusMap[decision.status];
+      if (newStatus) {
+        await this.query(
+          'UPDATE vulnerability_instances SET status = $1 WHERE vulnerability_id = $2',
+          [newStatus, decision.vulnerability_id]
+        );
+      }
     }
 
     logger.info(`Created triage decision ${result.id}`);
