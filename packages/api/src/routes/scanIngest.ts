@@ -61,7 +61,7 @@ const scanIngestSchema = Joi.object({
         workload_id: Joi.number().optional(),
         scan_id: Joi.number().optional(),
         status: Joi.string()
-          .valid('open', 'resolved', 'false_positive', 'accepted_risk')
+          .valid('open', 'resolved', 'false_positive', 'accepted_risk', 'triaged')
           .default('open'),
         created_at: Joi.date().required(),
       })

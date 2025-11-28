@@ -43,7 +43,7 @@ export interface VulnerabilityInstance {
   vulnerability_id: number;
   workload_id: number;
   scan_id: number;
-  status: 'open' | 'resolved' | 'false_positive' | 'accepted_risk';
+  status: 'open' | 'resolved' | 'false_positive' | 'accepted_risk' | 'triaged';
   created_at: Date;
 }
 
