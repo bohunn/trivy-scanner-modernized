@@ -1,5 +1,4 @@
 import { Router, Request, Response } from 'express';
-import { requireAuth } from '../middleware/userContext';
 
 const router = Router();
 
@@ -67,13 +66,35 @@ router.get('/logout', (req: Request, res: Response) => {
  *
  * Returns auth configuration for the frontend.
  * Helps the dashboard know if auth is enabled and how to handle it.
+ *
+ * For OpenShift OAuth, the logout URL includes a redirect to the OpenShift
+ * logout endpoint to fully clear the session (both proxy cookie and IdP session).
  */
 router.get('/config', (req: Request, res: Response) => {
+  const provider = process.env.OAUTH2_PROVIDER || 'openshift';
+  const baseLogoutUrl = process.env.OAUTH2_LOGOUT_URL || '/oauth2/sign_out';
+
+  // Build the full logout URL with proper redirects for OpenShift
+  let logoutUrl = baseLogoutUrl;
+  const idpLogoutUrl = process.env.OAUTH2_IDP_LOGOUT_URL;
+
+  if (idpLogoutUrl) {
+    // If an IdP logout URL is configured, chain the redirects:
+    // 1. Clear oauth2-proxy cookie at /oauth2/sign_out
+    // 2. Redirect to IdP logout to clear the IdP session
+    // The IdP should then redirect back to the app origin
+    const appOrigin = process.env.APP_ORIGIN || '';
+    const idpLogoutWithRedirect = appOrigin
+      ? `${idpLogoutUrl}?redirect_uri=${encodeURIComponent(appOrigin)}`
+      : idpLogoutUrl;
+    logoutUrl = `${baseLogoutUrl}?rd=${encodeURIComponent(idpLogoutWithRedirect)}`;
+  }
+
   res.json({
     authEnabled: process.env.AUTH_ENABLED === 'true',
     loginUrl: process.env.OAUTH2_LOGIN_URL || '/oauth2/start',
-    logoutUrl: process.env.OAUTH2_LOGOUT_URL || '/oauth2/sign_out',
-    provider: process.env.OAUTH2_PROVIDER || 'unknown',
+    logoutUrl,
+    provider,
   });
 });
 

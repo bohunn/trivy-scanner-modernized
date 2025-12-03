@@ -4,9 +4,12 @@ import {
   BarChart3,
   AlertTriangle,
   Users,
-  Home
+  Home,
+  LogOut,
+  User
 } from 'lucide-react';
 import { cn } from '../utils';
+import { useUser } from '../contexts/UserContext';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -22,6 +25,7 @@ const navigation = [
 
 export function Layout({ children }: LayoutProps) {
   const location = useLocation();
+  const { user, isAuthenticated, isLoading, logout } = useUser();
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -69,7 +73,7 @@ export function Layout({ children }: LayoutProps) {
       {/* Main content */}
       <div className="pl-64">
         <header className="bg-white shadow-sm border-b border-gray-200">
-          <div className="px-6 py-4">
+          <div className="px-6 py-4 flex items-center justify-between">
             <h2 className="text-2xl font-bold text-gray-900">
               {navigation.find(item => {
                 const isActive = location.pathname === item.href ||
@@ -77,6 +81,30 @@ export function Layout({ children }: LayoutProps) {
                 return isActive;
               })?.name || 'Dashboard'}
             </h2>
+
+            {/* User info and logout */}
+            <div className="flex items-center space-x-4">
+              {isLoading ? (
+                <div className="h-8 w-24 bg-gray-200 rounded animate-pulse"></div>
+              ) : isAuthenticated && user ? (
+                <>
+                  <div className="flex items-center space-x-2 text-sm text-gray-700">
+                    <User className="h-4 w-4 text-gray-500" />
+                    <span className="font-medium">{user.displayName || user.username}</span>
+                  </div>
+                  <button
+                    onClick={logout}
+                    className="flex items-center space-x-1 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+                    title="Sign out"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>Logout</span>
+                  </button>
+                </>
+              ) : (
+                <span className="text-sm text-gray-500">Not logged in</span>
+              )}
+            </div>
           </div>
         </header>
 

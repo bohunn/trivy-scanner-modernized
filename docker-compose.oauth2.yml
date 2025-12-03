@@ -18,6 +18,12 @@ services:
       - DASHBOARD_URL=http://localhost:4180
       - AUTH_DEV_USER=false
       - AUTH_ENABLED=true
+      - OAUTH2_PROVIDER=github
+      # For GitHub OAuth, no IdP logout is needed (GitHub doesn't auto-re-auth)
+      # For other providers (Keycloak, OpenShift, etc.), set these:
+      # - OAUTH2_IDP_LOGOUT_URL=https://your-idp.com/logout
+      # - APP_ORIGIN=http://localhost:4180
+      - APP_ORIGIN=http://localhost:4180
 
   # OAuth2 proxy sitting in front of dashboard and API
   oauth2-proxy:

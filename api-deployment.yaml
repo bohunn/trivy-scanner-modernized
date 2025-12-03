@@ -33,6 +33,18 @@ spec:
               value: ""
             - name: DASHBOARD_URL
               value: "http://trivy-dashboard"
+            # OAuth2 configuration for proper logout
+            - name: AUTH_ENABLED
+              value: "true"
+            - name: OAUTH2_PROVIDER
+              value: "openshift"
+            # Set these to your OpenShift cluster's OAuth logout URL and app origin
+            # Example: OAUTH2_IDP_LOGOUT_URL=https://oauth-openshift.apps.your-cluster.com/logout
+            # Example: APP_ORIGIN=https://trivy-dashboard.apps.your-cluster.com
+            - name: OAUTH2_IDP_LOGOUT_URL
+              value: ""  # Set to your OpenShift OAuth logout URL
+            - name: APP_ORIGIN
+              value: ""  # Set to your dashboard's external URL
           ports:
             - containerPort: 3001
               name: http

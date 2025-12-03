@@ -39,7 +39,9 @@ export function UserProvider({ children }: UserProviderProps) {
   const logout = async () => {
     try {
       const config = await authService.getAuthConfig();
-      window.location.href = config.logoutUrl;
+      // Use the logout URL from config - API will construct the proper URL
+      // including any redirects needed for the IdP
+      window.location.href = config.logoutUrl || '/oauth2/sign_out';
     } catch {
       window.location.href = '/oauth2/sign_out';
     }
@@ -60,6 +62,7 @@ export function UserProvider({ children }: UserProviderProps) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useUser(): UserContextType {
   const context = useContext(UserContext);
   if (context === undefined) {

@@ -59,6 +59,11 @@ services:
       - NODE_ENV=production
       - TEAMS_WEBHOOK_URL=${TEAMS_WEBHOOK_URL:-}
       - DASHBOARD_URL=http://localhost:3000
+      # OAuth2 configuration (set when using oauth2-proxy)
+      - AUTH_ENABLED=${AUTH_ENABLED:-false}
+      - OAUTH2_PROVIDER=${OAUTH2_PROVIDER:-}
+      - OAUTH2_IDP_LOGOUT_URL=${OAUTH2_IDP_LOGOUT_URL:-}
+      - APP_ORIGIN=${APP_ORIGIN:-}
     ports:
       - "3001:3001"
     volumes:
