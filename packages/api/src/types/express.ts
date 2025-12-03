@@ -1,10 +1,20 @@
 import { Request, Response } from 'express';
 
+// User context from OAuth2 proxy headers
+export interface UserContext {
+  username: string;
+  email: string;
+  groups: string[];
+  displayName?: string;
+  accessToken?: string;
+}
+
 // Base interfaces for typed requests
 export interface TypedRequest<TBody = any, TQuery = any, TParams = Record<string, any>> extends Omit<Request, 'body' | 'query' | 'params'> {
   body: TBody;
   query: TQuery;
   params: TParams;
+  user?: UserContext;
 }
 
 export interface TypedResponse<TData = any> extends Response {

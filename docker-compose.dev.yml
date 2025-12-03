@@ -34,6 +34,12 @@ services:
       - NODE_ENV=development
       - TEAMS_WEBHOOK_URL=${TEAMS_WEBHOOK_URL:-}
       - DASHBOARD_URL=http://localhost:3000
+      # OAuth2 development settings
+      - AUTH_DEV_USER=true
+      - AUTH_DEV_USERNAME=dev-user
+      - AUTH_DEV_EMAIL=dev@localhost
+      - AUTH_DEV_GROUPS=developers,security-team
+      - AUTH_DEV_DISPLAY_NAME=Development User
     ports:
       - "3001:3001"
       - "9229:9229"  # Node.js debug port

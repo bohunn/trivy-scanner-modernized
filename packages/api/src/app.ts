@@ -6,6 +6,8 @@ import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
 
 import { errorHandler } from './middleware/errorHandler';
+import { userContextMiddleware, devUserMiddleware } from './middleware/userContext';
+import authRouter from './routes/auth';
 import vulnerabilitiesRouter from './routes/vulnerabilities';
 import escalationsRouter from './routes/escalations';
 import dashboardRouter from './routes/dashboard';
@@ -39,6 +41,12 @@ app.use(limiter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+// User context middleware - extracts user info from OAuth2 proxy headers
+app.use(userContextMiddleware);
+
+// Development user middleware - provides mock user when AUTH_DEV_USER=true
+app.use(devUserMiddleware);
+
 app.use((req, res, next) => {
   // Log health checks at trace level to reduce noise
   if (req.url === '/health') {
@@ -67,6 +75,7 @@ app.get('/health', (req, res) => {
   });
 });
 
+app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/vulnerabilities', vulnerabilitiesRouter);
 app.use('/api/v1/escalations', escalationsRouter);
 app.use('/api/v1/dashboard', dashboardRouter);
