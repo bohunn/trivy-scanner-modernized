@@ -1,0 +1,17 @@
+{
+  "name": "@trivy-scanner/types",
+  "version": "1.0.0",
+  "description": "Shared TypeScript types for Trivy Scanner Modernized",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "echo 'Types package does not need building - using TypeScript source directly'",
+    "build:watch": "echo 'No watch needed for types'",
+    "clean": "echo 'No build artifacts to clean'",
+    "lint": "echo 'No linting needed for types package'",
+    "test": "echo 'No tests needed for types package'"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { ApiDatabase } from '../models/database';
+import { vulnerabilityRepository, commentRepository } from '../repositories';
 import {
   commentSchema,
   deleteCommentParamsSchema,
@@ -11,15 +11,15 @@ import {
   vulnerabilityListSchema,
 } from '../middleware/validation';
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
+import { TypedRequest, TypedResponse } from '../types/express';
 
 const router = Router();
-const db = new ApiDatabase();
 
 router.get(
   '/',
   validateQuery(vulnerabilityListSchema),
-  asyncHandler(async (req: any, res: any) => {
-    const result = await db.getVulnerabilities(req.query);
+  asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
+    const result = await vulnerabilityRepository.getVulnerabilities(req.query);
     res.json(result);
   })
 );
@@ -27,8 +27,8 @@ router.get(
 router.get(
   '/:id',
   validateParams(idParamSchema),
-  asyncHandler(async (req: any, res: any) => {
-    const vulnerability = await db.getVulnerabilityById(parseInt(req.params.id));
+  asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
+    const vulnerability = await vulnerabilityRepository.getVulnerabilityById(parseInt(req.params.id!));
 
     if (!vulnerability) {
       throw new NotFoundError('Vulnerability not found');
@@ -42,23 +42,38 @@ router.patch(
   '/:id/status',
   validateParams(idParamSchema),
   validateBody(updateStatusSchema),
-  asyncHandler(async (req: any, res: any) => {
+  asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
     const { status } = req.body;
-    const success = await db.updateVulnerabilityStatus(parseInt(req.params.id), status);
+    const success = await vulnerabilityRepository.updateVulnerabilityStatus(
+      parseInt(req.params.id!),
+      status
+    );
 
     if (!success) {
       throw new NotFoundError('Vulnerability not found or no instances to update');
     }
 
-    res.json({ message: 'Status updated successfully' });
+    res.json({ message: `Vulnerability status updated to ${status}` });
   })
 );
 
 router.get(
+  '/:id/triage-info',
+  validateParams(idParamSchema),
+  asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
+    const triageInfo = await vulnerabilityRepository.getVulnerabilityTriageInfo(
+      parseInt(req.params.id!)
+    );
+    res.json(triageInfo || {});
+  })
+);
+
+// Comment endpoints
+router.get(
   '/:id/comments',
   validateParams(idParamSchema),
-  asyncHandler(async (req: any, res: any) => {
-    const comments = await db.getVulnerabilityComments(parseInt(req.params.id));
+  asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
+    const comments = await commentRepository.getVulnerabilityComments(parseInt(req.params.id!));
     res.json(comments);
   })
 );
@@ -67,27 +82,27 @@ router.post(
   '/:id/comments',
   validateParams(idParamSchema),
   validateBody(commentSchema),
-  asyncHandler(async (req: any, res: any) => {
-    const commentData = {
-      vulnerability_id: parseInt(req.params.id),
+  asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
+    const comment = {
+      vulnerability_id: parseInt(req.params.id!),
       author: req.body.author,
       comment: req.body.comment,
       comment_type: req.body.comment_type,
     };
 
-    const commentId = await db.addComment(commentData);
+    const commentId = await commentRepository.addComment(comment);
     res.status(201).json({ id: commentId, message: 'Comment added successfully' });
   })
 );
 
 router.delete(
-  '/:id/comments/:commentId',
+  '/:vulnerabilityId/comments/:commentId',
   validateParams(deleteCommentParamsSchema),
-  asyncHandler(async (req: any, res: any) => {
-    const vulnerabilityId = parseInt(req.params.id);
-    const commentId = parseInt(req.params.commentId);
-
-    const success = await db.deleteComment(commentId, vulnerabilityId);
+  asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
+    const success = await commentRepository.deleteComment(
+      parseInt(req.params.commentId!),
+      parseInt(req.params.vulnerabilityId!)
+    );
 
     if (!success) {
       throw new NotFoundError('Comment not found');
@@ -97,12 +112,34 @@ router.delete(
   })
 );
 
-router.get(
-  '/:id/triage-info',
+// Auto-resolution endpoints
+router.post(
+  '/auto-resolve',
+  asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
+    const { gracePeriodDays = 30, dryRun = false } = req.body;
+    const result = await vulnerabilityRepository.autoResolveVulnerabilities(
+      gracePeriodDays,
+      dryRun
+    );
+    res.json(result);
+  })
+);
+
+router.post(
+  '/:id/reopen',
   validateParams(idParamSchema),
-  asyncHandler(async (req: any, res: any) => {
-    const triageInfo = await db.getVulnerabilityTriageInfo(parseInt(req.params.id));
-    res.json(triageInfo || {});
+  asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
+    const success = await vulnerabilityRepository.reopenAutoResolvedVulnerability(
+      parseInt(req.params.id!)
+    );
+
+    if (!success) {
+      throw new NotFoundError(
+        'Vulnerability not found or not auto-resolved'
+      );
+    }
+
+    res.json({ message: 'Vulnerability reopened successfully' });
   })
 );
 

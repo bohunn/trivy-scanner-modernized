@@ -67,17 +67,17 @@ export const vulnerabilityListSchema = Joi.object({
       Joi.array().items(Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')),
       Joi.string().valid('CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN')
     )
-    .custom((value, helpers) => {
+    .custom((value) => {
       // Always return as array for SQL ANY() operator
       if (value === undefined) return value;
       return Array.isArray(value) ? value : [value];
     }),
   status: Joi.alternatives()
     .try(
-      Joi.array().items(Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')),
-      Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')
+      Joi.array().items(Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk', 'triaged')),
+      Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk', 'triaged')
     )
-    .custom((value, helpers) => {
+    .custom((value) => {
       // Always return as array for SQL ANY() operator
       if (value === undefined) return value;
       return Array.isArray(value) ? value : [value];
@@ -98,7 +98,7 @@ export const idParamSchema = Joi.object({
 });
 
 export const updateStatusSchema = Joi.object({
-  status: Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk').required(),
+  status: Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk', 'triaged').required(),
 });
 
 export const commentSchema = Joi.object({

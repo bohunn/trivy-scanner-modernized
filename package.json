@@ -15,7 +15,8 @@
   "scripts": {
     "install:all": "npm install && npm run install:packages",
     "install:packages": "npm install --workspaces",
-    "build": "npm run build --workspaces",
+    "build": "npm run build:types && npm run build --workspaces",
+    "build:types": "npm run build --workspace=packages/types",
     "build:scanner": "npm run build --workspace=packages/scanner",
     "build:api": "npm run build --workspace=packages/api",
     "build:dashboard": "npm run build --workspace=packages/dashboard",

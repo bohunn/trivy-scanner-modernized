@@ -45,13 +45,11 @@ describe('Enhanced Triage System Validation', () => {
   describe('triagePreparationSchema', () => {
     it('should validate complete preparation entry', () => {
       const validPrep = {
-        session_id: 1,
+        triage_session_id: 1,
         vulnerability_id: 123,
-        prep_status: 'reviewed',
-        prep_notes: 'This vulnerability needs escalation',
-        preliminary_decision: 'escalate',
-        priority_flag: 'high',
-        prep_by: 'alice@company.com'
+        reason: 'This vulnerability needs escalation',
+        priority: 'high',
+        suggested_action: 'escalate'
       };
 
       const { error } = triagePreparationSchema.validate(validPrep);
@@ -60,65 +58,43 @@ describe('Enhanced Triage System Validation', () => {
 
     it('should require mandatory fields', () => {
       const invalidPrep = {
-        session_id: 1,
         vulnerability_id: 123
-        // Missing prep_by
+        // Missing triage_session_id
       };
 
       const { error } = triagePreparationSchema.validate(invalidPrep);
       expect(error).toBeDefined();
-      expect(error?.details[0].message).toContain('prep_by');
+      expect(error?.details[0].message).toContain('triage_session_id');
     });
 
-    it('should validate prep_status values', () => {
-      const validStatuses = ['pending', 'reviewed', 'flagged', 'bulk_candidate', 'needs_discussion'];
-
-      for (const prep_status of validStatuses) {
-        const prep = {
-          session_id: 1,
-          vulnerability_id: 123,
-          prep_status,
-          prep_by: 'alice@company.com'
-        };
-
-        const { error } = triagePreparationSchema.validate(prep);
-        expect(error).toBeUndefined();
-      }
-    });
-
-    it('should validate priority_flag values', () => {
+    it('should validate priority values', () => {
       const validPriorities = ['low', 'medium', 'high', 'critical'];
 
-      for (const priority_flag of validPriorities) {
+      for (const priority of validPriorities) {
         const prep = {
-          session_id: 1,
+          triage_session_id: 1,
           vulnerability_id: 123,
-          priority_flag,
-          prep_by: 'alice@company.com'
+          priority
         };
 
         const { error } = triagePreparationSchema.validate(prep);
         expect(error).toBeUndefined();
       }
     });
+
   });
 
   describe('triageBulkPlanSchema', () => {
     it('should validate complete bulk plan', () => {
       const validPlan = {
-        session_id: 1,
-        name: 'Accept all MEDIUM in dev environments',
-        description: 'Bulk operation for development environments',
-        filters: {
+        triage_session_id: 1,
+        action_type: 'accept_risk',
+        criteria: {
           severity: ['MEDIUM'],
           namespace: ['dev', 'staging'],
           scanner_type: ['trivy']
         },
-        action: 'accept_risk',
-        metadata: {
-          reason: 'Development environments have acceptable risk tolerance',
-          assigned_to: 'devops-team@company.com'
-        }
+        affected_count: 10
       };
 
       const { error } = triageBulkPlanSchema.validate(validPlan);
@@ -127,24 +103,22 @@ describe('Enhanced Triage System Validation', () => {
 
     it('should require mandatory fields', () => {
       const invalidPlan = {
-        session_id: 1,
-        name: 'Test plan'
-        // Missing filters and action
+        triage_session_id: 1
+        // Missing action_type and criteria
       };
 
       const { error } = triageBulkPlanSchema.validate(invalidPlan);
       expect(error).toBeDefined();
     });
 
-    it('should validate action values', () => {
+    it('should validate action_type values', () => {
       const validActions = ['accept_risk', 'escalate', 'remediate', 'false_positive'];
 
-      for (const action of validActions) {
+      for (const action_type of validActions) {
         const plan = {
-          session_id: 1,
-          name: 'Test plan',
-          filters: { severity: ['MEDIUM'] },
-          action
+          triage_session_id: 1,
+          action_type,
+          criteria: { severity: ['MEDIUM'] }
         };
 
         const { error } = triageBulkPlanSchema.validate(plan);
@@ -152,16 +126,16 @@ describe('Enhanced Triage System Validation', () => {
       }
     });
 
-    it('should require filters object', () => {
-      const planWithoutFilters = {
-        session_id: 1,
-        name: 'Test plan',
-        action: 'accept_risk'
+    it('should require criteria object', () => {
+      const planWithoutCriteria = {
+        triage_session_id: 1,
+        action_type: 'accept_risk'
+        // Missing criteria
       };
 
-      const { error } = triageBulkPlanSchema.validate(planWithoutFilters);
+      const { error } = triageBulkPlanSchema.validate(planWithoutCriteria);
       expect(error).toBeDefined();
-      expect(error?.details[0].message).toContain('filters');
+      expect(error?.details[0].message).toContain('criteria');
     });
   });
 });

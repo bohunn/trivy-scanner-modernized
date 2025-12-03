@@ -5,10 +5,11 @@ import { VulnerabilityFilters } from '../components/VulnerabilityFilters';
 import { Pagination } from '../components/Pagination';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { VulnerabilityFilters as Filters } from '../types';
-import apiService from '../services/api';
+import { vulnerabilityService } from '../services/api';
 
 export function Vulnerabilities() {
   const [filters, setFilters] = useState<Filters>({
+    status: ['open', 'triaged'],
     page: 1,
     limit: 25,
     sort_by: 'first_detected',
@@ -17,7 +18,7 @@ export function Vulnerabilities() {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['vulnerabilities', filters],
-    queryFn: () => apiService.getVulnerabilities(filters),
+    queryFn: () => vulnerabilityService.getVulnerabilities(filters as any),
     placeholderData: (previousData) => previousData
   });
 
@@ -85,7 +86,7 @@ export function Vulnerabilities() {
         </CardHeader>
         <CardContent className="p-0">
           <VulnerabilityTable
-            vulnerabilities={data?.data || []}
+            vulnerabilities={data?.data as any || []}
             loading={isLoading}
           />
         </CardContent>

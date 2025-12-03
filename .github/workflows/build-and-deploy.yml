@@ -2,10 +2,10 @@ name: Build, Test & Deploy
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/*, develop, release/*, code-cleanup, '*-cleanup' ]
     tags: [ 'v*' ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, develop ]
   workflow_dispatch:
 
 env:
@@ -13,12 +13,9 @@ env:
   NODE_VERSION: 22.x
 
 jobs:
-  test:
+  # First job: Build and test all packages
+  build-and-test:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        package: [scanner, api, dashboard]
-      fail-fast: false
 
     steps:
     - name: Checkout code
@@ -31,44 +28,55 @@ jobs:
         cache: 'npm'
 
     - name: Install dependencies
-      run: npm ci
-
-    - name: Run linting
       run: |
-        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"lint"' "packages/${{ matrix.package }}/package.json"; then
-          cd packages/${{ matrix.package }}
-          npm run lint
-        else
-          echo "No lint script found for ${{ matrix.package }}, skipping..."
-        fi
+        npm ci
+        # Ensure workspaces are properly linked
+        npm run install:packages || npm install --workspaces
 
-    - name: Build package
+    - name: Debug workspace setup
       run: |
-        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"build"' "packages/${{ matrix.package }}/package.json"; then
-          cd packages/${{ matrix.package }}
-          npm run build
-        else
-          echo "No build script found for ${{ matrix.package }}, skipping..."
-        fi
+        echo "Checking workspace symlinks..."
+        ls -la node_modules/@trivy-scanner/ || echo "No @trivy-scanner in root node_modules"
+        ls -la packages/api/node_modules/@trivy-scanner/ || echo "No @trivy-scanner in api node_modules"
+        echo "Checking types package location..."
+        ls -la packages/types/
+
+    - name: Verify types package
+      run: |
+        echo "Types package uses TypeScript source directly - no build needed"
+        echo "Verifying types source exists:"
+        ls -la packages/types/src/index.ts
+
+    - name: Lint all packages
+      run: npm run lint
+
+    - name: Build all packages
+      run: |
+        echo "Building scanner package..."
+        cd packages/scanner && npm run build
+        cd ../..
+        echo "Building api package..."
+        cd packages/api && npm run build
+        cd ../..
+        echo "Building dashboard package..."
+        cd packages/dashboard && npm run build
 
     - name: Run tests
       run: |
-        if [ -f "packages/${{ matrix.package }}/package.json" ] && grep -q '"test"' "packages/${{ matrix.package }}/package.json"; then
-          cd packages/${{ matrix.package }}
-          npm test
-        else
-          echo "No test script found for ${{ matrix.package }}, skipping..."
-        fi
+        echo "Running Types tests..."
+        npm test --workspace=@trivy-scanner/types
+        echo "Running API tests..."
+        npm test --workspace=@trivy-scanner/api
+        echo "Running Scanner tests..."
+        npm test --workspace=@trivy-scanner/scanner
+        echo "Running Dashboard tests..."
+        npm test --workspace=@trivy-scanner/dashboard
 
-    - name: Run security audit
-      run: |
-        if [ -f "packages/${{ matrix.package }}/package.json" ]; then
-          cd packages/${{ matrix.package }}
-          npm audit --audit-level=high --no-fund || echo "Audit found issues but continuing..."
-        fi
+    - name: Security audit
+      run: npm audit --audit-level=high --no-fund || echo "Audit found issues but continuing..."
 
   build-docker:
-    needs: test
+    needs: build-and-test
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
@@ -108,7 +116,7 @@ jobs:
       with:
         context: .
         file: ./docker/${{ matrix.service }}/Dockerfile
-        push: ${{ github.event_name != 'pull_request' }}
+        push: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/code-cleanup' || startsWith(github.ref, 'refs/tags/')) }}
         tags: ${{ steps.meta.outputs.tags }}
         labels: ${{ steps.meta.outputs.labels }}
         cache-from: type=gha,scope=${{ matrix.service }}
@@ -116,7 +124,7 @@ jobs:
         platforms: linux/amd64,linux/arm64
 
   deploy:
-    needs: [test, build-docker]
+    needs: [build-and-test, build-docker]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
 

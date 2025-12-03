@@ -11,7 +11,7 @@ import jsPDF from 'jspdf';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
-import apiService from '../services/api';
+import { reportService } from '../services/api';
 import { formatDate, formatRelativeTime } from '../utils';
 
 const SEVERITY_COLORS = {
@@ -68,22 +68,23 @@ export function Reports() {
   };
 
   // Fetch available namespaces for selection
+  // TODO: Replace with actual namespace endpoint when available
   const { data: namespacesData } = useQuery({
     queryKey: ['available-namespaces'],
-    queryFn: () => apiService.getNamespaceComparisonReport()
+    queryFn: () => reportService.getVulnerabilityReport({})
   });
 
   // Update available namespaces when data changes
   useEffect(() => {
-    if (namespacesData?.namespace_comparison) {
-      const namespaces = namespacesData.namespace_comparison.map((ns: any) => ns.namespace);
+    if (namespacesData && typeof namespacesData !== 'string' && 'namespace_comparison' in namespacesData) {
+      const namespaces = (namespacesData as any).namespace_comparison.map((ns: any) => ns.namespace);
       setAvailableNamespaces(namespaces);
     }
   }, [namespacesData]);
 
   const { data: vulnerabilityReport, isLoading: vulnLoading } = useQuery({
     queryKey: ['vulnerability-report', dateRange, selectedNamespace, selectedSeverities, selectedNamespaces],
-    queryFn: () => apiService.getVulnerabilityReport({
+    queryFn: () => reportService.getVulnerabilityReport({
       ...getDateRange(),
       severity: selectedSeverities.length > 0 ? selectedSeverities : undefined,
       namespaces: selectedNamespaces.length > 0 ? selectedNamespaces : undefined
@@ -93,7 +94,7 @@ export function Reports() {
 
   const { data: progressReport, isLoading: progressLoading } = useQuery({
     queryKey: ['progress-report', dateRange, selectedNamespace],
-    queryFn: () => apiService.getVulnerabilityTrendsReport({
+    queryFn: () => reportService.getTrends({
       days: dateRange,
       granularity: 'weekly',
       namespace: selectedNamespace || undefined
@@ -101,16 +102,17 @@ export function Reports() {
     enabled: selectedReport === 'progress'
   });
 
+  // TODO: Replace with actual namespace comparison endpoint when available
   const { data: namespaceReport, isLoading: namespaceLoading } = useQuery({
     queryKey: ['namespace-report'],
-    queryFn: () => apiService.getNamespaceComparisonReport(),
+    queryFn: () => reportService.getVulnerabilityReport({}),
     enabled: selectedReport === 'namespace'
   });
 
   const handleDownloadCSV = async () => {
     if (selectedReport === 'vulnerability') {
       try {
-        const csvData = await apiService.downloadVulnerabilityReport({
+        const csvData = await reportService.downloadReportCSV('vulnerabilities', {
           ...getDateRange(),
           severity: selectedSeverities.length > 0 ? selectedSeverities : undefined,
           namespaces: selectedNamespaces.length > 0 ? selectedNamespaces : undefined
@@ -133,7 +135,7 @@ export function Reports() {
   };
 
   const handleDownloadPDF = async () => {
-    if (selectedReport === 'vulnerability' && vulnerabilityReport) {
+    if (selectedReport === 'vulnerability' && vulnerabilityReport && typeof vulnerabilityReport !== 'string') {
       try {
         const pdf = new jsPDF();
         const pageWidth = pdf.internal.pageSize.getWidth();
@@ -153,7 +155,7 @@ export function Reports() {
         pdf.text(`Generated: ${reportDate}`, 20, yPosition);
         yPosition += 10;
 
-        pdf.text(`Total Vulnerabilities: ${vulnerabilityReport.total_count}`, 20, yPosition);
+        pdf.text(`Total Vulnerabilities: ${(vulnerabilityReport as any).total_count || 0}`, 20, yPosition);
         yPosition += 10;
 
         if (selectedNamespaces.length > 0) {
@@ -169,7 +171,7 @@ export function Reports() {
         yPosition += 10;
 
         // Vulnerabilities table
-        const vulnerabilities = vulnerabilityReport.vulnerabilities?.slice(0, 100) || []; // Limit to 100 for PDF
+        const vulnerabilities = (vulnerabilityReport as any).vulnerabilities?.slice(0, 100) || []; // Limit to 100 for PDF
 
         vulnerabilities.forEach((vuln: any, index: number) => {
           // Check if we need a new page
@@ -225,13 +227,13 @@ export function Reports() {
         });
 
         // Footer note if more vulnerabilities exist
-        if (vulnerabilityReport.total_count > 100) {
+        if ((vulnerabilityReport as any).total_count > 100) {
           if (yPosition > pageHeight - 40) {
             pdf.addPage();
             yPosition = 20;
           }
           pdf.setFont(undefined, 'italic');
-          pdf.text(`Note: Showing first 100 of ${vulnerabilityReport.total_count} vulnerabilities. Export CSV for complete list.`, 20, yPosition);
+          pdf.text(`Note: Showing first 100 of ${(vulnerabilityReport as any).total_count} vulnerabilities. Export CSV for complete list.`, 20, yPosition);
         }
 
         // Generate filename
@@ -250,7 +252,7 @@ export function Reports() {
 
   const renderVulnerabilityReport = () => {
     if (vulnLoading) return <div>Loading vulnerability report...</div>;
-    if (!vulnerabilityReport) return <div>No data available</div>;
+    if (!vulnerabilityReport || typeof vulnerabilityReport === 'string') return <div>No data available</div>;
 
     return (
       <div className="space-y-6">
@@ -258,7 +260,7 @@ export function Reports() {
           <div>
             <h3 className="text-lg font-semibold">Vulnerability Details</h3>
             <p className="text-gray-600">
-              {vulnerabilityReport.total_count} vulnerabilities found
+              {(vulnerabilityReport as any).total_count || 0} vulnerabilities found
               {selectedNamespaces.length > 0 && (
                 <span className="ml-2 text-blue-600">
                   in {selectedNamespaces.length} namespace{selectedNamespaces.length !== 1 ? 's' : ''}: {selectedNamespaces.join(', ')}
@@ -279,7 +281,7 @@ export function Reports() {
         </div>
 
         <div className="space-y-3">
-          {vulnerabilityReport.vulnerabilities?.slice(0, 50).map((vuln: any) => (
+          {(vulnerabilityReport as any).vulnerabilities?.slice(0, 50).map((vuln: any) => (
             <Card key={vuln.id}>
               <CardContent className="p-4">
                 <div className="space-y-2">
@@ -329,11 +331,11 @@ export function Reports() {
             </Card>
           ))}
 
-          {vulnerabilityReport.vulnerabilities?.length > 50 && (
+          {(vulnerabilityReport as any).vulnerabilities?.length > 50 && (
             <Card>
               <CardContent className="p-4 text-center">
                 <p className="text-gray-600">
-                  Showing first 50 of {vulnerabilityReport.total_count} vulnerabilities.
+                  Showing first 50 of {(vulnerabilityReport as any).total_count} vulnerabilities.
                   <span className="text-blue-600 ml-1">Export CSV/PDF for complete list.</span>
                 </p>
               </CardContent>
@@ -346,7 +348,7 @@ export function Reports() {
 
   const renderProgressReport = () => {
     if (progressLoading) return <div>Loading progress report...</div>;
-    if (!progressReport) return <div>No data available</div>;
+    if (!progressReport || typeof progressReport === 'string') return <div>No data available</div>;
 
     return (
       <div className="space-y-6">
@@ -358,25 +360,25 @@ export function Reports() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="text-center">
                 <div className="text-2xl font-bold text-green-600">
-                  {progressReport.summary?.resolved_count || 0}
+                  {(progressReport as any).summary?.resolved_count || 0}
                 </div>
                 <div className="text-sm text-gray-600">Resolved This Period</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-red-600">
-                  {progressReport.summary?.new_critical || 0}
+                  {(progressReport as any).summary?.new_critical || 0}
                 </div>
                 <div className="text-sm text-gray-600">New Critical CVEs</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-blue-600">
-                  {progressReport.summary?.total_open || 0}
+                  {(progressReport as any).summary?.total_open || 0}
                 </div>
                 <div className="text-sm text-gray-600">Total Open</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-purple-600">
-                  {progressReport.summary?.total_scans || 0}
+                  {(progressReport as any).summary?.total_scans || 0}
                 </div>
                 <div className="text-sm text-gray-600">Scans Completed</div>
               </div>
@@ -390,7 +392,7 @@ export function Reports() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {progressReport.trends?.slice(0, 4).map((week: any, index: number) => (
+              {(progressReport as any).trends?.slice(0, 4).map((week: any, index: number) => (
                 <div key={index} className="flex justify-between items-center p-3 bg-gray-50 rounded">
                   <div>
                     <p className="font-medium">{formatDate(week.period)}</p>
@@ -418,7 +420,7 @@ export function Reports() {
         return namespaceLoading ? <div>Loading namespace summary...</div> : (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {namespaceReport?.namespace_comparison?.map((ns: any) => (
+              {(namespaceReport as any)?.namespace_comparison?.map((ns: any) => (
                 <Card key={ns.namespace}>
                   <CardHeader>
                     <CardTitle className="flex items-center justify-between">

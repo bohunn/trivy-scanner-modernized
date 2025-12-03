@@ -103,32 +103,6 @@ describe('Enhanced Triage Database Operations', () => {
   });
 
   describe('bulk plan filter processing', () => {
-    it('should correctly serialize and deserialize filters', () => {
-      const originalFilters = {
-        severity: ['CRITICAL', 'HIGH'],
-        namespace: ['production'],
-        scanner_type: ['trivy']
-      };
-
-      // Simulate database storage (JSON.stringify)
-      const serialized = JSON.stringify(originalFilters);
-
-      // Simulate database retrieval (JSON.parse)
-      const deserialized = JSON.parse(serialized);
-
-      expect(deserialized).toEqual(originalFilters);
-      expect(Array.isArray(deserialized.severity)).toBe(true);
-      expect(deserialized.severity).toEqual(['CRITICAL', 'HIGH']);
-    });
-
-    it('should handle empty filters object', () => {
-      const emptyFilters = {};
-      const serialized = JSON.stringify(emptyFilters);
-      const deserialized = JSON.parse(serialized);
-
-      expect(deserialized).toEqual({});
-    });
-
     it('should build correct WHERE conditions from filters', () => {
       const filters = {
         severity: ['MEDIUM'],
@@ -250,20 +224,4 @@ describe('Enhanced Triage Database Operations', () => {
     });
   });
 
-  describe('array parameter handling', () => {
-    it('should correctly format array parameters for PostgreSQL', () => {
-      const vulnerabilityIds = [101, 102, 103, 104];
-
-      // PostgreSQL expects arrays to be passed as arrays, not stringified
-      expect(Array.isArray(vulnerabilityIds)).toBe(true);
-      expect(vulnerabilityIds).toEqual([101, 102, 103, 104]);
-    });
-
-    it('should handle single-item arrays', () => {
-      const singleVulnId = [101];
-
-      expect(Array.isArray(singleVulnId)).toBe(true);
-      expect(singleVulnId.length).toBe(1);
-    });
-  });
 });

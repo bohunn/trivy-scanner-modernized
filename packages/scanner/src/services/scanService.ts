@@ -1,4 +1,5 @@
 import { TrivyService } from './trivyService';
+import { MockTrivyService } from './mockTrivyService';
 import { Database } from '../models/database';
 import { ApiClient } from './apiClient';
 import { ConfigService } from './configService';
@@ -13,14 +14,22 @@ import {
 } from '../types';
 import logger from '../utils/logger';
 
+type TrivyServiceInterface = TrivyService | MockTrivyService;
+
 export class ScanService {
-  private trivyService: TrivyService;
+  private trivyService: TrivyServiceInterface;
   private database: Database;
   private apiClient: ApiClient;
   private isScanning = false;
 
   constructor() {
-    this.trivyService = new TrivyService();
+    const mockMode = process.env.MOCK_SCAN_MODE === 'true';
+    if (mockMode) {
+      logger.info('MOCK_SCAN_MODE enabled - using MockTrivyService');
+      this.trivyService = new MockTrivyService();
+    } else {
+      this.trivyService = new TrivyService();
+    }
     this.database = new Database();
     this.apiClient = new ApiClient();
   }
