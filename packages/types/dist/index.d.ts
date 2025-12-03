@@ -203,6 +203,7 @@ export interface DashboardMetrics {
     };
     by_status: {
         open: number;
+        triaged: number;
         resolved: number;
         false_positive: number;
         accepted_risk: number;

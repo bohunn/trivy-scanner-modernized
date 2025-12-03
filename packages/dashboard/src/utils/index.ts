@@ -36,6 +36,8 @@ export function getStatusColor(status: string): string {
   switch (status) {
     case 'open':
       return 'text-red-700 bg-red-50 border-red-200';
+    case 'triaged':
+      return 'text-purple-700 bg-purple-50 border-purple-200';
     case 'resolved':
       return 'text-green-700 bg-green-50 border-green-200';
     case 'false_positive':

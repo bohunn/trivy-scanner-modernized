@@ -74,8 +74,8 @@ export const vulnerabilityListSchema = Joi.object({
     }),
   status: Joi.alternatives()
     .try(
-      Joi.array().items(Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')),
-      Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk')
+      Joi.array().items(Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk', 'triaged')),
+      Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk', 'triaged')
     )
     .custom((value) => {
       // Always return as array for SQL ANY() operator
@@ -98,7 +98,7 @@ export const idParamSchema = Joi.object({
 });
 
 export const updateStatusSchema = Joi.object({
-  status: Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk').required(),
+  status: Joi.string().valid('open', 'resolved', 'false_positive', 'accepted_risk', 'triaged').required(),
 });
 
 export const commentSchema = Joi.object({

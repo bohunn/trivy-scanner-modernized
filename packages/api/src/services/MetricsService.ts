@@ -35,7 +35,7 @@ export class MetricsService extends BaseRepository {
         COUNT(DISTINCT CASE WHEN v.severity = 'UNKNOWN' THEN v.id END) as unknown
       FROM vulnerabilities v
       JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
-      WHERE vi.status NOT IN ('resolved', 'false_positive')
+      WHERE vi.status IN ('open', 'triaged', 'accepted_risk')
       `,
       []
     );
@@ -43,13 +43,15 @@ export class MetricsService extends BaseRepository {
     // Get status counts
     const statusCounts = await this.queryOne<{
       open: string;
+      triaged: string;
       resolved: string;
       false_positive: string;
       accepted_risk: string;
     }>(
       `
       SELECT
-        COUNT(DISTINCT CASE WHEN vi.status = 'open' OR vi.status IS NULL THEN v.id END) as open,
+        COUNT(DISTINCT CASE WHEN vi.status = 'open' THEN v.id END) as open,
+        COUNT(DISTINCT CASE WHEN vi.status = 'triaged' THEN v.id END) as triaged,
         COUNT(DISTINCT CASE WHEN vi.status = 'resolved' THEN v.id END) as resolved,
         COUNT(DISTINCT CASE WHEN vi.status = 'false_positive' THEN v.id END) as false_positive,
         COUNT(DISTINCT CASE WHEN vi.status = 'accepted_risk' THEN v.id END) as accepted_risk
@@ -116,6 +118,7 @@ export class MetricsService extends BaseRepository {
       },
       by_status: {
         open: parseInt(statusCounts?.open || '0'),
+        triaged: parseInt(statusCounts?.triaged || '0'),
         resolved: parseInt(statusCounts?.resolved || '0'),
         false_positive: parseInt(statusCounts?.false_positive || '0'),
         accepted_risk: parseInt(statusCounts?.accepted_risk || '0')
@@ -196,7 +199,7 @@ export class MetricsService extends BaseRepository {
         COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' AND EXTRACT(EPOCH FROM (NOW() - v.first_detected)) / 86400 > 30 THEN v.id END) as high
       FROM vulnerabilities v
       JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
-      WHERE vi.status NOT IN ('resolved', 'false_positive', 'accepted_risk')
+      WHERE vi.status IN ('open', 'triaged')
       `,
       []
     );
