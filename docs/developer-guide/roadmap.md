@@ -132,6 +132,78 @@ scan:
     - secret  # New (detect exposed secrets)
 ```
 
+### Ad-Hoc Code Repository Scanning
+
+**Priority:** Medium
+**Status:** Planned
+
+Webhook/controller extension to trigger on-demand Trivy scans for code repositories.
+
+**Features:**
+- Webhook endpoint to trigger repository scans
+- Support for Git repository URLs (GitHub, GitLab, Bitbucket)
+- Trivy filesystem/repository scanning mode
+- Scan results storage and tracking
+- Integration with existing vulnerability management
+
+**Architecture:**
+```
+┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
+│   CI/CD        │     │   Webhook       │     │   Scanner       │
+│   Pipeline     │────▶│   Controller    │────▶│   Worker        │
+│                │     │                 │     │                 │
+│   - PR trigger │     │   - Validate    │     │   - Clone repo  │
+│   - Manual     │     │   - Queue scan  │     │   - Run Trivy   │
+│   - Scheduled  │     │   - Auth check  │     │   - Parse       │
+└─────────────────┘     └─────────────────┘     └─────────────────┘
+                                                        │
+                                                        ▼
+                                                ┌─────────────────┐
+                                                │   API / DB      │
+                                                │                 │
+                                                │   - Store       │
+                                                │   - Dedupe      │
+                                                │   - Track       │
+                                                └─────────────────┘
+```
+
+**API Endpoints:**
+```
+POST /api/v1/scans/repository
+{
+  "repository_url": "https://github.com/org/repo",
+  "branch": "main",
+  "scan_types": ["vulnerability", "secret", "misconfiguration"],
+  "callback_url": "https://ci.example.com/webhook/results"  // Optional
+}
+
+GET /api/v1/scans/repository/:scanId
+GET /api/v1/scans/repository/:scanId/results
+```
+
+**Feedback Mechanisms (TBD):**
+- **Callback webhook** - POST results to provided URL
+- **GitHub/GitLab PR comments** - Post summary as PR comment
+- **Status checks** - Update commit status (pass/fail)
+- **Dashboard view** - View results in UI
+- **API polling** - Poll for scan completion
+
+**Use Cases:**
+- Pre-merge security checks in CI/CD
+- Ad-hoc developer security scans
+- Periodic repository audits
+- Third-party dependency review
+
+**Implementation Tasks:**
+- [ ] Design webhook controller service
+- [ ] Implement repository clone/checkout logic
+- [ ] Add Trivy filesystem scanning support
+- [ ] Create scan queue mechanism (Redis/DB)
+- [ ] Design feedback/callback system
+- [ ] Add authentication for webhook endpoint
+- [ ] Create dashboard view for repo scans
+- [ ] Document CI/CD integration examples
+
 ---
 
 ## Phase 2: Advanced Analysis
