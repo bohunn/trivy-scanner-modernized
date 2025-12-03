@@ -12,6 +12,7 @@ import {
 } from '../middleware/validation';
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
 import { TypedRequest, TypedResponse } from '../types/express';
+import { getAuthorName } from '../middleware/userContext';
 
 const router = Router();
 
@@ -85,7 +86,7 @@ router.post(
   asyncHandler(async (req: TypedRequest, res: TypedResponse) => {
     const comment = {
       vulnerability_id: parseInt(req.params.id!),
-      author: req.body.author,
+      author: getAuthorName(req, req.body.author),
       comment: req.body.comment,
       comment_type: req.body.comment_type,
     };

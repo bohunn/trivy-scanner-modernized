@@ -104,7 +104,7 @@ export const updateStatusSchema = Joi.object({
 export const commentSchema = Joi.object({
   comment: Joi.string().min(1).max(2000).required(),
   comment_type: Joi.string().valid('triage', 'escalation', 'resolution').required(),
-  author: Joi.string().min(1).max(100).required(),
+  author: Joi.string().min(1).max(100).optional(), // Optional - auto-populated from user context
 });
 
 export const deleteCommentParamsSchema = Joi.object({

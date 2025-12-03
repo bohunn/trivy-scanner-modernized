@@ -11,6 +11,7 @@ import {
   idParamSchema,
 } from '../middleware/validation';
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
+import { getAuthorName } from '../middleware/userContext';
 import Joi from 'joi';
 
 const router = Router();
@@ -124,7 +125,12 @@ router.post(
   '/sessions',
   validateBody(triageSessionSchema),
   asyncHandler(async (req: any, res: any) => {
-    const sessionId = await triageRepository.createTriageSession(req.body);
+    // Auto-populate prep_lead from user context if not provided
+    const sessionData = {
+      ...req.body,
+      prep_lead: req.body.prep_lead || getAuthorName(req),
+    };
+    const sessionId = await triageRepository.createTriageSession(sessionData);
     res.status(201).json({ id: sessionId, message: 'Triage session created' });
   })
 );
@@ -151,7 +157,9 @@ router.patch(
   validateParams(idParamSchema),
   asyncHandler(async (req: any, res: any) => {
     const sessionId = parseInt(req.params.id);
-    const { status, user } = req.body;
+    const { status } = req.body;
+    // Auto-populate user from OAuth context, fall back to body or anonymous
+    const user = getAuthorName(req, req.body.user);
 
     const session = await triageRepository.updateTriageSessionStatus(sessionId, status, user);
 

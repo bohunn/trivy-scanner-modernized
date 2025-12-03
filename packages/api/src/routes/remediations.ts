@@ -7,6 +7,7 @@ import {
   validateParams,
 } from '../middleware/validation';
 import { asyncHandler, NotFoundError } from '../middleware/errorHandler';
+import { getAuthorName } from '../middleware/userContext';
 
 const router = Router();
 
@@ -26,7 +27,7 @@ const updateRemediationSchema = Joi.object({
 }).min(1);
 
 const addCommentSchema = Joi.object({
-  author: Joi.string().max(255).required(),
+  author: Joi.string().max(255).optional(), // Optional - auto-populated from user context
   comment: Joi.string().min(1).max(2000).required(),
 });
 
@@ -106,7 +107,7 @@ router.patch(
 
     // Add system comment about the update if there were changes
     if (changes.length > 0) {
-      const author = req.body.completed_by || 'system';
+      const author = getAuthorName(req, req.body.completed_by || 'system');
       await remediationRepository.addComment(id, author, changes.join('. '));
     }
 
@@ -134,7 +135,7 @@ router.post(
 
     const comment = await remediationRepository.addComment(
       id,
-      req.body.author,
+      getAuthorName(req, req.body.author),
       req.body.comment
     );
 

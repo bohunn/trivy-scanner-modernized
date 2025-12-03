@@ -11,3 +11,4 @@ export { dashboardService } from './dashboard.service';
 export { scanService } from './scan.service';
 export { reportService } from './report.service';
 export { remediationService } from './remediation.service';
+export { authService } from './auth.service';

@@ -18,6 +18,7 @@ import {
   useExecuteBulkPlan
 } from '../hooks/useTriageData';
 import { useTriageState } from '../hooks/useTriageState';
+import { useUser } from '../contexts/UserContext';
 import { TriageSession, Vulnerability } from '../types';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -28,8 +29,11 @@ import { AlertCircle, Users, Clock, CheckCircle2 } from 'lucide-react';
  * Splits functionality into smaller, focused components
  */
 export function Triage() {
-  // Use the custom state management hook
-  const { state, dispatch } = useTriageState();
+  // Get user context for pre-filling prep lead
+  const { displayName } = useUser();
+
+  // Use the custom state management hook with user's display name as initial prepLead
+  const { state, dispatch } = useTriageState({ prepLead: displayName });
 
   // Data fetching hooks
   const { data: sessions, isLoading: sessionsLoading } = useTriageSessions();
