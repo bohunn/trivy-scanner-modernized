@@ -1,10 +1,11 @@
-import { exec } from 'child_process';
+import { spawn, execFile } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs';
+import * as path from 'path';
 import { ScanConfig, TrivyResult } from '../types';
 import logger from '../utils/logger';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 export class TrivyService {
   private readonly trivyBinary: string;
@@ -13,18 +14,55 @@ export class TrivyService {
   private readonly dbRepo: string;
   private readonly javaDbRepo: string;
 
+  // Pattern for validating safe path/identifier strings (alphanumeric, dash, underscore, dot, slash)
+  private static readonly SAFE_PATH_PATTERN = /^[a-zA-Z0-9._\-/]+$/;
+  // Pattern for validating registry/repo URLs
+  private static readonly SAFE_REGISTRY_PATTERN = /^[a-zA-Z0-9._\-/:@]+$/;
+
   constructor() {
-    this.trivyBinary = process.env.TRIVY || 'trivy';
-    this.scanDir = process.env.SCANDIR || '/tmp/trivy/scans';
-    this.cacheDir = process.env.CACHEDIR || '/tmp/trivy/cache';
-    this.dbRepo =
-      process.env.DB_REPO || 'ghcr.io/aquasecurity/trivy-db';
-    this.javaDbRepo =
+    this.trivyBinary = this.validateBinaryPath(process.env.TRIVY || 'trivy');
+    this.scanDir = this.validatePath(process.env.SCANDIR || '/tmp/trivy/scans');
+    this.cacheDir = this.validatePath(process.env.CACHEDIR || '/tmp/trivy/cache');
+    this.dbRepo = this.validateRegistry(
+      process.env.DB_REPO || 'ghcr.io/aquasecurity/trivy-db'
+    );
+    this.javaDbRepo = this.validateRegistry(
       process.env.JAVA_DB_REPO ||
-      'ghcr.io/aquasecurity/trivy-java-db';
+        'ghcr.io/aquasecurity/trivy-java-db'
+    );
 
     this.createDirIfNotExists(this.scanDir);
     this.createDirIfNotExists(this.cacheDir);
+  }
+
+  private validateBinaryPath(binaryPath: string): string {
+    // Allow 'trivy' or absolute/relative paths
+    if (binaryPath === 'trivy' || TrivyService.SAFE_PATH_PATTERN.test(binaryPath)) {
+      return binaryPath;
+    }
+    throw new Error(`Invalid trivy binary path: ${binaryPath}`);
+  }
+
+  private validatePath(filePath: string): string {
+    if (!TrivyService.SAFE_PATH_PATTERN.test(filePath)) {
+      throw new Error(`Invalid path contains unsafe characters: ${filePath}`);
+    }
+    return path.resolve(filePath);
+  }
+
+  private validateRegistry(registry: string): string {
+    if (!TrivyService.SAFE_REGISTRY_PATTERN.test(registry)) {
+      throw new Error(`Invalid registry URL contains unsafe characters: ${registry}`);
+    }
+    return registry;
+  }
+
+  private validateNamespace(namespace: string): string {
+    // Kubernetes namespace names must be DNS-1123 labels
+    if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(namespace) || namespace.length > 63) {
+      throw new Error(`Invalid namespace name: ${namespace}`);
+    }
+    return namespace;
   }
 
   private createDirIfNotExists(dir: string): void {
@@ -69,16 +107,16 @@ export class TrivyService {
     };
   }
 
-  private buildTrivyArgs(): string {
+  private buildTrivyArgs(): string[] {
     const options = this.getTrivyOptions();
-    return Object.keys(options)
-      .map(key => `--${key}${options[key] ? `=${options[key]}` : ''}`)
-      .join(' ');
+    return Object.keys(options).map(key =>
+      options[key] ? `--${key}=${options[key]}` : `--${key}`
+    );
   }
 
   async getTrivyVersion(): Promise<string> {
     try {
-      const { stdout } = await execAsync(`${this.trivyBinary} --version`);
+      const { stdout } = await execFileAsync(this.trivyBinary, ['--version']);
       const versionMatch = stdout.match(/Version: ([\d.]+)/);
       return versionMatch ? versionMatch[1] : 'unknown';
     } catch (error) {
@@ -89,7 +127,13 @@ export class TrivyService {
 
   async cleanOldScanResults(): Promise<void> {
     try {
-      await execAsync(`rm -f ${this.scanDir}/*.json`);
+      // Use fs operations instead of shell rm command
+      const files = fs.readdirSync(this.scanDir);
+      for (const file of files) {
+        if (file.endsWith('.json')) {
+          fs.unlinkSync(path.join(this.scanDir, file));
+        }
+      }
       logger.info('Cleaned old scan results');
     } catch {
       logger.info('No old scan results to clean');
@@ -100,9 +144,12 @@ export class TrivyService {
     logger.info('Updating Trivy databases...');
 
     try {
-      await execAsync(
-        `${this.trivyBinary} image --download-db-only --db-repository=${this.dbRepo} --cache-dir=${this.cacheDir}`
-      );
+      await execFileAsync(this.trivyBinary, [
+        'image',
+        '--download-db-only',
+        `--db-repository=${this.dbRepo}`,
+        `--cache-dir=${this.cacheDir}`,
+      ]);
       logger.info('Updated vulnerability database');
     } catch (error) {
       logger.error('Failed to update vulnerability database:', error);
@@ -110,9 +157,12 @@ export class TrivyService {
     }
 
     try {
-      await execAsync(
-        `${this.trivyBinary} image --download-java-db-only --java-db-repository=${this.javaDbRepo} --cache-dir=${this.cacheDir}`
-      );
+      await execFileAsync(this.trivyBinary, [
+        'image',
+        '--download-java-db-only',
+        `--java-db-repository=${this.javaDbRepo}`,
+        `--cache-dir=${this.cacheDir}`,
+      ]);
       logger.info('Updated Java database');
     } catch (error) {
       logger.error('Failed to update Java database:', error);
@@ -121,12 +171,14 @@ export class TrivyService {
   }
 
   async loginToRegistry(registry: string, username: string, password: string): Promise<void> {
-    logger.info(`Setting up registry authentication for "${registry}"`);
+    // Validate registry format
+    const validatedRegistry = this.validateRegistry(registry);
+    logger.info(`Setting up registry authentication for "${validatedRegistry}"`);
 
     try {
-      // Use Docker CLI for registry login as Trivy relies on Docker credentials
-      const cmd = `docker login --username '${username}' --password-stdin ${registry}`;
-      const child = exec(cmd);
+      // Use spawn with explicit arguments to avoid shell injection
+      // Arguments are passed directly to the process, not through a shell
+      const child = spawn('docker', ['login', '--username', username, '--password-stdin', validatedRegistry]);
 
       if (child.stdin) {
         child.stdin.write(password);
@@ -151,10 +203,10 @@ export class TrivyService {
       await new Promise((resolve, reject) => {
         child.on('close', code => {
           if (code === 0) {
-            logger.info(`Successfully authenticated with ${registry}`);
+            logger.info(`Successfully authenticated with ${validatedRegistry}`);
             resolve(void 0);
           } else {
-            logger.error(`Registry authentication failed for ${registry}: code ${code}`);
+            logger.error(`Registry authentication failed for ${validatedRegistry}: code ${code}`);
             if (stderr) logger.error(`Registry auth stderr: ${stderr.trim()}`);
             if (stdout) logger.error(`Registry auth stdout: ${stdout.trim()}`);
             reject(
@@ -167,25 +219,39 @@ export class TrivyService {
         child.on('error', reject);
       });
     } catch (error) {
-      logger.error(`Failed to authenticate with registry ${registry}:`, error);
+      logger.error(`Failed to authenticate with registry ${validatedRegistry}:`, error);
       throw error;
     }
   }
 
   async scanNamespace(namespace: string, namespaceValue: string): Promise<TrivyResult> {
-    const reportPath = `${this.scanDir}/${namespace}.json`;
-    const trivyArgs = this.buildTrivyArgs();
-    const cmd = `${this.trivyBinary} k8s ${trivyArgs} --include-namespaces=${namespaceValue} > '${reportPath}'`;
+    // Validate namespace to prevent path traversal and injection
+    const validatedNamespace = this.validateNamespace(namespace);
+    const validatedNamespaceValue = this.validateNamespace(namespaceValue);
 
-    logger.info(`Scanning namespace "${namespace}" (${namespaceValue})`);
+    // Construct safe file path
+    const reportPath = path.join(this.scanDir, `${validatedNamespace}.json`);
+    const trivyArgs = this.buildTrivyArgs();
+
+    logger.info(`Scanning namespace "${validatedNamespace}" (${validatedNamespaceValue})`);
 
     try {
-      await execAsync(cmd, { maxBuffer: 1024 * 5000 });
-      logger.info(`Successfully scanned ${namespace}`);
+      // Use execFile with output option instead of shell redirection
+      // Pass arguments as array to avoid shell injection
+      const args = [
+        'k8s',
+        ...trivyArgs,
+        `--include-namespaces=${validatedNamespaceValue}`,
+        '--output',
+        reportPath,
+      ];
+
+      await execFileAsync(this.trivyBinary, args, { maxBuffer: 1024 * 5000 });
+      logger.info(`Successfully scanned ${validatedNamespace}`);
 
       return JSON.parse(fs.readFileSync(reportPath, 'utf8')) as TrivyResult;
     } catch (error) {
-      logger.error(`Failed to scan namespace ${namespace}:`, error);
+      logger.error(`Failed to scan namespace ${validatedNamespace}:`, error);
       throw error;
     }
   }
