@@ -112,8 +112,8 @@ export class ScanIngestionService extends BaseRepository {
           const vulnerabilityId = vulnResult.rows[0].id;
           currentVulnerabilityIds.push(vulnerabilityId);
 
-          // Reopen auto-resolved vulnerabilities if they reappear
-          await this.reopenAutoResolvedVulnerability(client, workloadId, vulnerabilityId, scanId);
+          // Reopen resolved vulnerabilities if they reappear (fix didn't work)
+          await this.reopenResolvedVulnerability(client, workloadId, vulnerabilityId, scanId);
 
           // Create vulnerability instance
           await client.query(
@@ -154,9 +154,16 @@ export class ScanIngestionService extends BaseRepository {
   }
 
   /**
-   * Reopen auto-resolved vulnerability if it reappears
+   * Reopen resolved vulnerability if it reappears in scan
+   *
+   * This reopens both auto-resolved AND manually resolved vulnerabilities.
+   * If a vulnerability was marked "resolved" but scanner still finds it,
+   * the fix didn't work and it should be reopened.
+   *
+   * Note: 'false_positive' and 'accepted_risk' statuses are NOT reopened
+   * as those represent deliberate user decisions to exclude the vulnerability.
    */
-  private async reopenAutoResolvedVulnerability(
+  private async reopenResolvedVulnerability(
     client: PoolClient,
     workloadId: number,
     vulnerabilityId: number,
@@ -168,12 +175,10 @@ export class ScanIngestionService extends BaseRepository {
            resolved_at = NULL,
            resolution_type = NULL,
            resolution_notes = NULL,
-           scan_id = $3,
-           updated_at = NOW()
+           scan_id = $3
        WHERE workload_id = $1
          AND vulnerability_id = $2
-         AND status = 'resolved'
-         AND resolution_type = 'auto'`,
+         AND status = 'resolved'`,
       [workloadId, vulnerabilityId, scanId]
     );
   }

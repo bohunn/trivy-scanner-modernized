@@ -21,9 +21,9 @@ export const vulnerabilityService = {
   },
 
   /**
-   * Get vulnerability by ID with associated workloads
+   * Get vulnerability by ID with associated workloads and computed status
    */
-  async getById(id: number): Promise<Vulnerability & { workloads: Workload[] }> {
+  async getById(id: number): Promise<Vulnerability & { workloads: Workload[]; status: string }> {
     return apiClient.get(`/vulnerabilities/${id}`);
   },
 
