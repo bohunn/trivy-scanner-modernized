@@ -189,8 +189,7 @@ export class RemediationRepository extends BaseRepository {
             UPDATE vulnerability_instances
             SET status = 'resolved',
                 resolved_at = NOW(),
-                resolution_type = 'manual',
-                updated_at = NOW()
+                resolution_type = 'manual'
             WHERE vulnerability_id = $1
             `,
             [remediation.vulnerability_id]
