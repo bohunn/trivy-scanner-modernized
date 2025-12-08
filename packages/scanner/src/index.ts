@@ -1,7 +1,7 @@
 import * as dotenv from 'dotenv';
 import { ScanService } from './services/scanService';
 import { SchedulerService } from './services/schedulerService';
-import { ConfigService } from './services/configService';
+import { ScanConfigLoader } from './config';
 import logger from './utils/logger';
 
 // Load environment variables
@@ -20,8 +20,8 @@ class TrivyScannerApp {
       logger.info('Starting Trivy Scanner Service...');
 
       // Load and validate configuration
-      const configService = ConfigService.getInstance();
-      const config = configService.loadConfig();
+      const configLoader = ScanConfigLoader.getInstance();
+      const config = configLoader.loadConfig();
 
       logger.info(
         `Configuration loaded. Namespaces: ${Object.keys(config.namespaces).join(', ') || 'none'}`
