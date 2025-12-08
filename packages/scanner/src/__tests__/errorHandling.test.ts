@@ -1,36 +1,49 @@
 import { ScanService } from '../services/scanService';
-import { TrivyService } from '../services/trivyService';
+import { TrivyClientInterface } from '../infrastructure/trivy';
 import { Database } from '../models/database';
+import { transformVulnerability, filterSupportedResources } from '../services/scanResultProcessor';
+import { TrivyVulnerability } from '../types';
 
 // Mock external dependencies
-jest.mock('../services/trivyService');
+jest.mock('../infrastructure/trivy/trivyClient');
+jest.mock('../infrastructure/trivy/mockTrivyClient');
 jest.mock('../models/database');
 jest.mock('../utils/logger');
 
 describe('Error Handling', () => {
   let scanService: ScanService;
-  let mockTrivyService: jest.Mocked<TrivyService>;
+  let mockTrivyClient: jest.Mocked<TrivyClientInterface>;
   let mockDatabase: jest.Mocked<Database>;
 
   beforeEach(() => {
-    mockTrivyService = new TrivyService() as jest.Mocked<TrivyService>;
-    mockDatabase = new Database() as jest.Mocked<Database>;
+    // Create mock implementations
+    mockTrivyClient = {
+      getTrivyVersion: jest.fn(),
+      performFullScan: jest.fn(),
+    } as jest.Mocked<TrivyClientInterface>;
 
-    scanService = new ScanService();
-    (scanService as any).trivyService = mockTrivyService;
-    (scanService as any).database = mockDatabase;
+    mockDatabase = {
+      createScan: jest.fn(),
+      updateScanStatus: jest.fn(),
+      close: jest.fn(),
+    } as unknown as jest.Mocked<Database>;
+
+    scanService = new ScanService({
+      trivyClient: mockTrivyClient,
+      database: mockDatabase,
+    });
   });
 
   describe('scan failure scenarios', () => {
     it('should handle trivy command failure gracefully', async () => {
       const config = {
-        namespaces: { 'test': 'test-ns' },
+        namespaces: { test: 'test-ns' },
         registries: {},
-        auths: {}
+        auths: {},
       };
 
-      mockTrivyService.getTrivyVersion.mockResolvedValue('0.48.1');
-      mockTrivyService.performFullScan.mockRejectedValue(new Error('Trivy command failed'));
+      mockTrivyClient.getTrivyVersion.mockResolvedValue('0.48.1');
+      mockTrivyClient.performFullScan.mockRejectedValue(new Error('Trivy command failed'));
       mockDatabase.createScan.mockResolvedValue(1);
       mockDatabase.updateScanStatus.mockResolvedValue();
 
@@ -42,31 +55,33 @@ describe('Error Handling', () => {
 
     it('should handle database connection failure', async () => {
       const config = {
-        namespaces: { 'test': 'test-ns' },
+        namespaces: { test: 'test-ns' },
         registries: {},
-        auths: {}
+        auths: {},
       };
 
-      mockTrivyService.getTrivyVersion.mockResolvedValue('0.48.1');
+      mockTrivyClient.getTrivyVersion.mockResolvedValue('0.48.1');
       mockDatabase.createScan.mockRejectedValue(new Error('Database connection failed'));
 
-      await expect(scanService.performScan('Test', config)).rejects.toThrow('Database connection failed');
+      await expect(scanService.performScan('Test', config)).rejects.toThrow(
+        'Database connection failed'
+      );
     });
 
     it('should handle partial scan failure and continue', async () => {
       const config = {
         namespaces: {
-          'working': 'working-ns',
-          'failing': 'failing-ns'
+          working: 'working-ns',
+          failing: 'failing-ns',
         },
         registries: {},
-        auths: {}
+        auths: {},
       };
 
-      mockTrivyService.getTrivyVersion.mockResolvedValue('0.48.1');
-      mockTrivyService.performFullScan.mockResolvedValue({
-        'working': { Resources: [] },
-        'failing': { Resources: [] }
+      mockTrivyClient.getTrivyVersion.mockResolvedValue('0.48.1');
+      mockTrivyClient.performFullScan.mockResolvedValue({
+        working: { Resources: [] },
+        failing: { Resources: [] },
       });
       mockDatabase.createScan.mockResolvedValue(1);
       mockDatabase.updateScanStatus.mockResolvedValue();
@@ -82,16 +97,13 @@ describe('Error Handling', () => {
         VulnerabilityID: null, // Invalid - should be string
         PkgName: 'test-package',
         InstalledVersion: '1.0.0',
-        Severity: 'UNKNOWN_SEVERITY' // Invalid severity
-      };
+        Severity: 'UNKNOWN_SEVERITY', // Invalid severity
+      } as unknown as TrivyVulnerability;
 
       expect(() => {
-        (scanService as any).createVulnerabilityFromTrivy(
-          malformedVuln, 'os', 'alpine', new Date()
-        );
+        transformVulnerability(malformedVuln, 'os', 'alpine', new Date());
       }).toThrow();
     });
-
   });
 
   describe('resource limits and timeouts', () => {
@@ -100,37 +112,37 @@ describe('Error Handling', () => {
         Kind: 'Deployment',
         Namespace: 'test',
         Name: `app-${i}`,
-        Results: [{
-          Class: 'os',
-          Type: 'alpine',
-          Vulnerabilities: Array.from({ length: 100 }, (_, j) => ({
-            VulnerabilityID: `CVE-2023-${i}-${j}`,
-            PkgName: `package-${j}`,
-            InstalledVersion: '1.0.0',
-            Severity: 'HIGH'
-          }))
-        }]
+        Results: [
+          {
+            Class: 'os',
+            Type: 'alpine',
+            Vulnerabilities: Array.from({ length: 100 }, (_, j) => ({
+              VulnerabilityID: `CVE-2023-${i}-${j}`,
+              PkgName: `package-${j}`,
+              InstalledVersion: '1.0.0',
+              Severity: 'HIGH',
+            })),
+          },
+        ],
       }));
 
       // Should handle large datasets without crashing
       expect(() => {
-        (scanService as any).filterSupportedResources(largeResources);
+        filterSupportedResources(largeResources);
       }).not.toThrow();
     });
 
     it('should respect scan timeout limits', async () => {
       const config = {
-        namespaces: { 'test': 'test-ns' },
+        namespaces: { test: 'test-ns' },
         registries: {},
-        auths: {}
+        auths: {},
       };
 
       // Mock a long-running scan
-      mockTrivyService.getTrivyVersion.mockResolvedValue('0.48.1');
-      mockTrivyService.performFullScan.mockImplementation(() =>
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Scan timeout')), 100)
-        )
+      mockTrivyClient.getTrivyVersion.mockResolvedValue('0.48.1');
+      mockTrivyClient.performFullScan.mockImplementation(
+        () => new Promise((_, reject) => setTimeout(() => reject(new Error('Scan timeout')), 100))
       );
       mockDatabase.createScan.mockResolvedValue(1);
       mockDatabase.updateScanStatus.mockResolvedValue();
@@ -142,13 +154,13 @@ describe('Error Handling', () => {
   describe('cleanup and recovery', () => {
     it('should cleanup resources on scan failure', async () => {
       const config = {
-        namespaces: { 'test': 'test-ns' },
+        namespaces: { test: 'test-ns' },
         registries: {},
-        auths: {}
+        auths: {},
       };
 
-      mockTrivyService.getTrivyVersion.mockResolvedValue('0.48.1');
-      mockTrivyService.performFullScan.mockRejectedValue(new Error('Scan failed'));
+      mockTrivyClient.getTrivyVersion.mockResolvedValue('0.48.1');
+      mockTrivyClient.performFullScan.mockRejectedValue(new Error('Scan failed'));
       mockDatabase.createScan.mockResolvedValue(1);
       mockDatabase.updateScanStatus.mockResolvedValue();
 
@@ -172,11 +184,3 @@ describe('Error Handling', () => {
     });
   });
 });
-
-// Add the missing helper methods for error handling tests
-declare module '../services/scanService' {
-  interface ScanService {
-    createVulnerabilityFromTrivy(trivyVuln: any, vulnClass: string, vulnType: string, timestamp: Date): any;
-    filterSupportedResources(resources: any[]): any[];
-  }
-}

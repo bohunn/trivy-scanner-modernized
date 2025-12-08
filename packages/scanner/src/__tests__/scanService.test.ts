@@ -1,8 +1,10 @@
 import { ScanService } from '../services/scanService';
 import { TrivyResource } from '../types';
+import { transformWorkload, filterSupportedResources } from '../services/scanResultProcessor';
 
-// Only mock external dependencies, not our business logic
-jest.mock('../services/trivyService');
+// Mock external dependencies
+jest.mock('../infrastructure/trivy/trivyClient');
+jest.mock('../infrastructure/trivy/mockTrivyClient');
 jest.mock('../models/database');
 jest.mock('../utils/logger');
 
@@ -13,26 +15,26 @@ describe('ScanService - Business Logic', () => {
     scanService = new ScanService();
   });
 
-  describe('createWorkloadFromResource', () => {
+  describe('transformWorkload', () => {
     it('should extract workload information correctly', () => {
       const resource: TrivyResource = {
         Kind: 'Deployment',
         Namespace: 'production',
         Name: 'web-app',
-        Metadata: [{
-          RepoTags: ['nginx:1.20.2'],
-          ImageConfig: {
-            created: '2023-01-01T12:00:00Z',
-            history: [{ created: '2022-12-01T10:00:00Z' }]
-          }
-        }]
+        Metadata: [
+          {
+            RepoTags: ['nginx:1.20.2'],
+            ImageConfig: {
+              created: '2023-01-01T12:00:00Z',
+              history: [{ created: '2022-12-01T10:00:00Z' }],
+            },
+          },
+        ],
       };
 
       const scanId = 42;
       const now = new Date();
-      const result = (scanService as any).createWorkloadFromResource(
-        resource, scanId, now
-      );
+      const result = transformWorkload(resource, scanId, now);
 
       expect(result.scan_id).toBe(42);
       expect(result.namespace).toBe('production');
@@ -49,12 +51,10 @@ describe('ScanService - Business Logic', () => {
       const resource: TrivyResource = {
         Kind: 'Pod',
         Namespace: 'test',
-        Name: 'minimal-pod'
+        Name: 'minimal-pod',
       };
 
-      const result = (scanService as any).createWorkloadFromResource(
-        resource, 1, new Date()
-      );
+      const result = transformWorkload(resource, 1, new Date());
 
       expect(result.image_name).toBeUndefined();
       expect(result.image_created).toBeUndefined();
@@ -66,18 +66,18 @@ describe('ScanService - Business Logic', () => {
         Kind: 'CronJob',
         Namespace: 'jobs',
         Name: 'backup',
-        Metadata: [{
-          RepoTags: ['busybox:latest'],
-          ImageConfig: {
-            created: 'invalid-date',
-            history: [{ created: 'also-invalid' }]
-          }
-        }]
+        Metadata: [
+          {
+            RepoTags: ['busybox:latest'],
+            ImageConfig: {
+              created: 'invalid-date',
+              history: [{ created: 'also-invalid' }],
+            },
+          },
+        ],
       };
 
-      const result = (scanService as any).createWorkloadFromResource(
-        resource, 1, new Date()
-      );
+      const result = transformWorkload(resource, 1, new Date());
 
       expect(result.image_created).toBeUndefined();
       expect(result.base_image_created).toBeUndefined();
@@ -93,14 +93,17 @@ describe('ScanService - Business Logic', () => {
         { Kind: 'ConfigMap', Namespace: 'test', Name: 'config1' },
         { Kind: 'Pod', Namespace: 'test', Name: 'pod1' },
         { Kind: 'CronJob', Namespace: 'test', Name: 'job1' },
-        { Kind: 'Secret', Namespace: 'test', Name: 'secret1' }
+        { Kind: 'Secret', Namespace: 'test', Name: 'secret1' },
       ];
 
-      const result = (scanService as any).filterSupportedResources(resources);
+      const result = filterSupportedResources(resources);
 
       expect(result).toHaveLength(4);
-      expect(result.map((r: any) => r.Kind)).toEqual([
-        'Deployment', 'StatefulSet', 'Pod', 'CronJob'
+      expect(result.map((r: TrivyResource) => r.Kind)).toEqual([
+        'Deployment',
+        'StatefulSet',
+        'Pod',
+        'CronJob',
       ]);
     });
   });
@@ -118,16 +121,3 @@ describe('ScanService - Business Logic', () => {
     });
   });
 });
-
-declare module '../services/scanService' {
-  interface ScanService {
-
-    createWorkloadFromResource(
-      resource: TrivyResource,
-      scanId: number,
-      timestamp: Date
-    ): any;
-
-    filterSupportedResources(resources: TrivyResource[]): TrivyResource[];
-  }
-}
