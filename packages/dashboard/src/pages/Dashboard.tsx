@@ -3,13 +3,15 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { TrendingUp, AlertTriangle, Shield, Clock, CheckCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
+import { CriticalAlertBanner } from '../components/CriticalAlertBanner';
+import { SeverityHeatmap } from '../components/SeverityHeatmap';
 import { dashboardService, scanService } from '../services/api';
 import { formatRelativeTime } from '../utils';
 
 const SEVERITY_COLORS = {
   CRITICAL: '#dc2626',
   HIGH: '#f59e0b',
-  MEDIUM: '#10b981',
+  MEDIUM: '#eab308',
   LOW: '#3b82f6',
   UNKNOWN: '#6b7280'
 };
@@ -66,6 +68,16 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6">
+      {/* Critical Alert Banner */}
+      {metrics && (
+        <CriticalAlertBanner
+          criticalCount={metrics.by_severity.CRITICAL || 0}
+          highCount={metrics.by_severity.HIGH || 0}
+          overdueCritical={slaMetrics?.overdue_critical}
+          overdueHigh={slaMetrics?.overdue_high}
+        />
+      )}
+
       {/* Key Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
         <Card>
@@ -283,6 +295,16 @@ export function Dashboard() {
         </Card>
       </div>
 
+      {/* Severity by Namespace Heatmap */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Severity Distribution by Namespace</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <SeverityHeatmap maxNamespaces={8} />
+        </CardContent>
+      </Card>
+
       {/* Bottom Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* SLA Compliance */}
@@ -386,9 +408,15 @@ export function Dashboard() {
                     </div>
                   </div>
                 )) || (
-                  <p className="text-sm text-gray-500 text-center py-4">
-                    No recent scans available
-                  </p>
+                  <div className="text-center py-8">
+                    <div className="bg-gray-100 rounded-full p-3 w-12 h-12 mx-auto mb-3 flex items-center justify-center">
+                      <Shield className="h-5 w-5 text-gray-400" />
+                    </div>
+                    <p className="text-sm font-medium text-gray-700 mb-1">No recent scans</p>
+                    <p className="text-xs text-gray-500">
+                      Scans will appear here once they are triggered.
+                    </p>
+                  </div>
                 )}
               </div>
             )}

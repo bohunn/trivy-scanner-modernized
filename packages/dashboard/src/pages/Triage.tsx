@@ -4,6 +4,7 @@ import { TriagePreparation } from '../components/triage/TriagePreparation';
 import { TriageDecisionMaker } from '../components/triage/TriageDecisionMaker';
 import { TriageBulkOperations } from '../components/triage/TriageBulkOperations';
 import { TriageSessionReview } from '../components/triage/TriageSessionReview';
+import { TriageWorkflowStepper } from '../components/triage/TriageWorkflowStepper';
 import {
   useTriageSessions,
   useTriageReport,
@@ -20,9 +21,9 @@ import {
 import { useTriageState } from '../hooks/useTriageState';
 import { useUser } from '../contexts/UserContext';
 import { TriageSession, Vulnerability } from '../types';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
+import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { AlertCircle, Users, Clock, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, Clock, CheckCircle2 } from 'lucide-react';
 
 /**
  * Triage component - refactored with composition pattern
@@ -207,55 +208,56 @@ export function Triage() {
         </div>
       </div>
 
-      {/* Session Status Card */}
+      {/* Workflow Stepper */}
       {state.currentSession && (
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertCircle className="w-5 h-5" />
-              Current Session Status
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-4 gap-4">
+          <CardContent className="pt-6">
+            <TriageWorkflowStepper
+              currentStatus={state.currentSession.status}
+              preparationsCount={preparations?.length || 0}
+              decisionsCount={state.currentSession.decisions_count || 0}
+            />
+
+            {/* Quick Stats Row */}
+            <div className="grid grid-cols-4 gap-4 pt-4 border-t mt-4">
               <div className="text-center">
-                <div className="text-2xl font-bold text-blue-600">
-                  {state.currentSession.status}
-                </div>
-                <div className="text-sm text-gray-500">Status</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-gray-900">
+                <div className="text-xl font-bold text-gray-900">
                   {preparations?.length || 0}
                 </div>
-                <div className="text-sm text-gray-500">Prepared</div>
+                <div className="text-xs text-gray-500">Prepared</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-gray-900">
+                <div className="text-xl font-bold text-gray-900">
                   {state.currentSession.decisions_count || 0}
                 </div>
-                <div className="text-sm text-gray-500">Decisions</div>
+                <div className="text-xs text-gray-500">Decisions</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-gray-900">
-                  {bulkPlans?.filter(p => p.status === 'executed').length || 0} / {bulkPlans?.length || 0}
+                <div className="text-xl font-bold text-gray-900">
+                  {bulkPlans?.filter(p => p.status === 'executed').length || 0}/{bulkPlans?.length || 0}
                 </div>
-                <div className="text-sm text-gray-500">Plans Executed</div>
+                <div className="text-xs text-gray-500">Bulk Plans</div>
+              </div>
+              <div className="text-center">
+                {state.currentSession.attendees && state.currentSession.attendees.length > 0 ? (
+                  <>
+                    <div className="text-xl font-bold text-gray-900">
+                      {state.currentSession.attendees.length}
+                    </div>
+                    <div className="text-xs text-gray-500">Attendees</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-xl font-bold text-gray-400">-</div>
+                    <div className="text-xs text-gray-500">Attendees</div>
+                  </>
+                )}
               </div>
             </div>
 
-            {state.currentSession.attendees && state.currentSession.attendees.length > 0 && (
-              <div className="mt-4 pt-4 border-t">
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Users className="w-4 h-4" />
-                  <span>Attendees: {state.currentSession.attendees.join(', ')}</span>
-                </div>
-              </div>
-            )}
-
             {state.currentSession.session_duration_minutes && (
-              <div className="mt-2">
-                <div className="flex items-center gap-2 text-sm text-gray-600">
+              <div className="mt-3 pt-3 border-t">
+                <div className="flex items-center justify-center gap-2 text-sm text-gray-600">
                   <Clock className="w-4 h-4" />
                   <span>Duration: {state.currentSession.session_duration_minutes} minutes</span>
                 </div>
@@ -327,11 +329,28 @@ export function Triage() {
             </>
           ) : (
             <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <AlertCircle className="w-12 h-12 text-gray-400 mb-4" />
-                <p className="text-gray-500 text-center">
-                  Select an existing session or create a new one to begin triaging vulnerabilities.
+              <CardContent className="flex flex-col items-center justify-center py-16">
+                <div className="bg-blue-50 rounded-full p-4 mb-4">
+                  <AlertCircle className="w-10 h-10 text-blue-400" />
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900 mb-2">No session selected</h3>
+                <p className="text-sm text-gray-500 text-center max-w-md mb-6">
+                  Select an existing triage session from the list on the left, or create a new session to start reviewing and triaging vulnerabilities.
                 </p>
+                <div className="flex items-center gap-4 text-sm text-gray-400">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-yellow-400" />
+                    Preparing
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-blue-400" />
+                    Active
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-green-400" />
+                    Completed
+                  </span>
+                </div>
               </CardContent>
             </Card>
           )}

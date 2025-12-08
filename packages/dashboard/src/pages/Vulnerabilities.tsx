@@ -1,34 +1,82 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState, useMemo } from 'react';
 import { VulnerabilityTable } from '../components/VulnerabilityTable';
+import { VirtualVulnerabilityTable } from '../components/VirtualVulnerabilityTable';
 import { VulnerabilityFilters } from '../components/VulnerabilityFilters';
-import { Pagination } from '../components/Pagination';
+import { FilterPills } from '../components/FilterPills';
+import { FilterPresets } from '../components/FilterPresets';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
-import { VulnerabilityFilters as Filters } from '../types';
-import { vulnerabilityService } from '../services/api';
+import { useUrlFilters } from '../hooks/useUrlFilters';
+import { useVulnerabilityList } from '../contexts/VulnerabilityListContext';
+import { useInfiniteVulnerabilities } from '../hooks/useInfiniteVulnerabilities';
+import { VulnerabilityFilters as FiltersType } from '../types';
+import { List, Table2 } from 'lucide-react';
 
 export function Vulnerabilities() {
-  const [filters, setFilters] = useState<Filters>({
-    status: ['open', 'triaged'],
-    page: 1,
-    limit: 25,
-    sort_by: 'first_detected',
-    sort_order: 'desc'
+  const {
+    filters,
+    setFilters,
+    clearFilters,
+    removeFilter,
+    hasActiveFilters,
+    activeFilterLabels
+  } = useUrlFilters();
+
+  const { setListItems } = useVulnerabilityList();
+  const [viewMode, setViewMode] = useState<'table' | 'infinite'>(() => {
+    // Persist view mode preference
+    return (localStorage.getItem('vuln-view-mode') as 'table' | 'infinite') || 'infinite';
   });
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['vulnerabilities', filters],
-    queryFn: () => vulnerabilityService.getVulnerabilities(filters as any),
-    placeholderData: (previousData) => previousData
-  });
+  // Build filters without pagination for infinite scroll
+  const infiniteFilters = useMemo(() => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { page, limit, ...rest } = filters;
+    return rest;
+  }, [filters]);
 
-  const handleFiltersChange = (newFilters: Filters) => {
+  const {
+    data: infiniteData,
+    isLoading: infiniteLoading,
+    error: infiniteError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage
+  } = useInfiniteVulnerabilities(infiniteFilters);
+
+  // Flatten all pages of data for the virtual list
+  const allVulnerabilities = useMemo(() => {
+    if (!infiniteData?.pages) return [];
+    return infiniteData.pages.flatMap(page => page.data);
+  }, [infiniteData?.pages]);
+
+  const totalCount = infiniteData?.pages[0]?.pagination.total;
+
+  // Update the vulnerability list context when data changes
+  useEffect(() => {
+    if (allVulnerabilities.length > 0) {
+      setListItems(allVulnerabilities.map((v: any) => ({ id: v.id, cve_id: v.cve_id })));
+    }
+  }, [allVulnerabilities, setListItems]);
+
+  // Persist view mode preference
+  useEffect(() => {
+    localStorage.setItem('vuln-view-mode', viewMode);
+  }, [viewMode]);
+
+  const handleFiltersChange = (newFilters: typeof filters) => {
     setFilters(newFilters);
   };
 
-  const handlePageChange = (page: number) => {
-    setFilters(prev => ({ ...prev, page }));
+  const handleApplyPreset = (presetFilters: Partial<FiltersType>) => {
+    setFilters({
+      ...filters,
+      ...presetFilters,
+      page: 1 // Reset to first page when applying preset
+    });
   };
+
+  const isLoading = infiniteLoading;
+  const error = infiniteError;
 
   if (error) {
     return (
@@ -41,27 +89,68 @@ export function Vulnerabilities() {
   return (
     <div className="space-y-6">
       {/* Summary Stats */}
-      {data && (
+      {totalCount !== undefined && (
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-600">Total Vulnerabilities</p>
-                <p className="text-2xl font-bold text-gray-900">{data?.pagination.total || 0}</p>
+                <p className="text-2xl font-bold text-gray-900">{totalCount}</p>
               </div>
-              <div className="text-right text-sm text-gray-600">
-                Showing {data?.data?.length || 0} of {data?.pagination.total || 0}
-                {data?.pagination.total_pages > 1 && ` • Page ${data?.pagination.page} of ${data?.pagination.total_pages}`}
+              <div className="flex items-center gap-4">
+                {/* View Mode Toggle */}
+                <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+                  <button
+                    onClick={() => setViewMode('infinite')}
+                    className={`p-1.5 rounded-md transition-colors ${
+                      viewMode === 'infinite'
+                        ? 'bg-white shadow text-blue-600'
+                        : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                    title="Infinite scroll view"
+                  >
+                    <List className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => setViewMode('table')}
+                    className={`p-1.5 rounded-md transition-colors ${
+                      viewMode === 'table'
+                        ? 'bg-white shadow text-blue-600'
+                        : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                    title="Paginated table view"
+                  >
+                    <Table2 className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="text-right text-sm text-gray-600">
+                  Loaded {allVulnerabilities.length} of {totalCount}
+                </div>
               </div>
             </div>
           </CardContent>
         </Card>
       )}
 
+      {/* Active Filter Pills */}
+      {hasActiveFilters && (
+        <FilterPills
+          filters={activeFilterLabels}
+          onRemove={removeFilter}
+          onClearAll={clearFilters}
+        />
+      )}
+
       {/* Filters */}
       <Card>
         <CardHeader>
-          <CardTitle>Filter Vulnerabilities</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle>Filter Vulnerabilities</CardTitle>
+            <FilterPresets
+              currentFilters={filters}
+              onApplyPreset={handleApplyPreset}
+            />
+          </div>
         </CardHeader>
         <CardContent>
           <VulnerabilityFilters
@@ -77,30 +166,31 @@ export function Vulnerabilities() {
         <CardHeader>
           <CardTitle>
             Vulnerabilities
-            {data && (
+            {totalCount !== undefined && (
               <span className="ml-2 text-sm font-normal text-gray-500">
-                ({data?.pagination?.total || 0} total)
+                ({totalCount} total)
               </span>
             )}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <VulnerabilityTable
-            vulnerabilities={data?.data as any || []}
-            loading={isLoading}
-          />
+          {viewMode === 'infinite' ? (
+            <VirtualVulnerabilityTable
+              vulnerabilities={allVulnerabilities as any}
+              loading={isLoading}
+              hasNextPage={hasNextPage}
+              isFetchingNextPage={isFetchingNextPage}
+              fetchNextPage={fetchNextPage}
+              totalCount={totalCount}
+            />
+          ) : (
+            <VulnerabilityTable
+              vulnerabilities={allVulnerabilities as any}
+              loading={isLoading}
+            />
+          )}
         </CardContent>
       </Card>
-
-      {/* Pagination */}
-      {data && (data?.pagination?.total_pages || 0) > 1 && (
-        <Pagination
-          currentPage={data?.pagination?.page || 1}
-          totalPages={data?.pagination?.total_pages || 1}
-          onPageChange={handlePageChange}
-          disabled={isLoading}
-        />
-      )}
     </div>
   );
 }

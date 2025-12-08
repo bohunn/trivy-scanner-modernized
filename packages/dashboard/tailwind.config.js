@@ -9,7 +9,7 @@ export default {
       colors: {
         'critical': '#dc2626',
         'high': '#f59e0b',
-        'medium': '#10b981',
+        'medium': '#eab308',
         'low': '#3b82f6',
         'unknown': '#6b7280'
       }

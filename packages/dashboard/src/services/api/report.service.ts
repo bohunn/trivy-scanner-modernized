@@ -129,5 +129,25 @@ export const reportService = {
    */
   async downloadReportCSV(reportType: 'vulnerabilities' | 'compliance', filters?: ReportFilters): Promise<string> {
     return apiClient.get(`/reports/${reportType}`, { ...filters, format: 'csv' });
+  },
+
+  /**
+   * Get namespace comparison report (severity breakdown by namespace)
+   */
+  async getNamespaceComparison(): Promise<NamespaceComparison[]> {
+    const response = await apiClient.get('/reports/namespace-comparison');
+    return response.namespace_comparison;
   }
 };
+
+export interface NamespaceComparison {
+  namespace: string;
+  total_vulnerabilities: number;
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  resolved: number;
+  open: number;
+  avg_resolution_days: number | null;
+}

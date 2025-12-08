@@ -8,6 +8,7 @@ import { Escalations } from './pages/Escalations';
 import { Triage } from './pages/Triage';
 import { Reports } from './pages/Reports';
 import { UserProvider } from './contexts/UserContext';
+import { VulnerabilityListProvider } from './contexts/VulnerabilityListContext';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,18 +23,20 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <UserProvider>
-        <Router>
-          <Layout>
-            <Routes>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/vulnerabilities" element={<Vulnerabilities />} />
-              <Route path="/vulnerabilities/:id" element={<VulnerabilityDetail />} />
-              <Route path="/escalations" element={<Escalations />} />
-              <Route path="/triage" element={<Triage />} />
-              <Route path="/reports" element={<Reports />} />
-            </Routes>
-          </Layout>
-        </Router>
+        <VulnerabilityListProvider>
+          <Router>
+            <Layout>
+              <Routes>
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/vulnerabilities" element={<Vulnerabilities />} />
+                <Route path="/vulnerabilities/:id" element={<VulnerabilityDetail />} />
+                <Route path="/escalations" element={<Escalations />} />
+                <Route path="/triage" element={<Triage />} />
+                <Route path="/reports" element={<Reports />} />
+              </Routes>
+            </Layout>
+          </Router>
+        </VulnerabilityListProvider>
       </UserProvider>
     </QueryClientProvider>
   );
