@@ -219,7 +219,7 @@ export function Triage() {
             />
 
             {/* Quick Stats Row */}
-            <div className="grid grid-cols-4 gap-4 pt-4 border-t mt-4">
+            <div className="grid grid-cols-3 gap-4 pt-4 border-t mt-4">
               <div className="text-center">
                 <div className="text-xl font-bold text-gray-900">
                   {preparations?.length || 0}
@@ -228,7 +228,7 @@ export function Triage() {
               </div>
               <div className="text-center">
                 <div className="text-xl font-bold text-gray-900">
-                  {state.currentSession.decisions_count || 0}
+                  {decisions?.length || 0}
                 </div>
                 <div className="text-xs text-gray-500">Decisions</div>
               </div>
@@ -237,21 +237,6 @@ export function Triage() {
                   {bulkPlans?.filter(p => p.status === 'executed').length || 0}/{bulkPlans?.length || 0}
                 </div>
                 <div className="text-xs text-gray-500">Bulk Plans</div>
-              </div>
-              <div className="text-center">
-                {state.currentSession.attendees && state.currentSession.attendees.length > 0 ? (
-                  <>
-                    <div className="text-xl font-bold text-gray-900">
-                      {state.currentSession.attendees.length}
-                    </div>
-                    <div className="text-xs text-gray-500">Attendees</div>
-                  </>
-                ) : (
-                  <>
-                    <div className="text-xl font-bold text-gray-400">-</div>
-                    <div className="text-xs text-gray-500">Attendees</div>
-                  </>
-                )}
               </div>
             </div>
 
