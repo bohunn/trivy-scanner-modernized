@@ -1,9 +1,9 @@
-import { Plus, Calendar, Users, FileText } from 'lucide-react';
+import { Plus, Calendar } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { TriageSession } from '../../types';
-import { formatDate } from '../../utils';
+import { formatDateOnly } from '../../utils';
 import { TRIAGE_SESSION_STATUS_COLORS } from '../../constants/colors';
 
 interface TriageSessionManagerProps {
@@ -65,71 +65,32 @@ export function TriageSessionManager({
               return (
                 <div
                   key={session.id}
-                  className={`border rounded-lg p-4 cursor-pointer transition-all ${
+                  className={`border rounded-lg p-3 cursor-pointer transition-all ${
                     isActive
                       ? 'border-blue-500 bg-blue-50'
                       : 'border-gray-200 hover:border-gray-300 hover:shadow-sm'
                   }`}
                   onClick={() => onSelectSession(session)}
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="space-y-2 flex-1">
-                      <div className="flex items-center gap-3">
-                        <h3 className="font-medium text-gray-900">
-                          {formatDate(session.session_date)}
-                        </h3>
-                        <Badge
-                          variant="info"
-                          className={`text-xs ${statusConfig.tailwind}`}
-                        >
-                          {statusConfig.label}
-                        </Badge>
-                      </div>
-
-                      {session.prep_lead && (
-                        <div className="flex items-center gap-2 text-sm text-gray-600">
-                          <Users className="w-3 h-3" />
-                          <span>Lead: {session.prep_lead}</span>
-                        </div>
-                      )}
-
-                      {session.attendees && session.attendees.length > 0 && (
-                        <div className="flex items-center gap-2 text-sm text-gray-600">
-                          <Users className="w-3 h-3" />
-                          <span>{session.attendees.length} attendee(s)</span>
-                        </div>
-                      )}
-
-                      <div className="flex items-center gap-4 text-sm text-gray-600">
-                        <span>{session.vulnerabilities_reviewed} reviewed</span>
-                        <span>{session.vulnerabilities_flagged} flagged</span>
-                        {session.decisions_count !== undefined && (
-                          <span>{session.decisions_count} decisions</span>
-                        )}
-                      </div>
-
-                      {session.notes && (
-                        <div className="flex items-start gap-2 text-sm text-gray-600">
-                          <FileText className="w-3 h-3 mt-0.5" />
-                          <span className="line-clamp-2">{session.notes}</span>
-                        </div>
-                      )}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <h3 className="font-medium text-gray-900">
+                        {formatDateOnly(session.session_date)}
+                      </h3>
+                      <Badge
+                        variant="info"
+                        className={`text-xs ${statusConfig.tailwind}`}
+                      >
+                        {statusConfig.label}
+                      </Badge>
                     </div>
 
                     {isActive && (
-                      <div className="ml-4">
-                        <Badge variant="default" className="bg-blue-600">
-                          Active
-                        </Badge>
-                      </div>
+                      <Badge variant="default" className="bg-blue-600">
+                        Active
+                      </Badge>
                     )}
                   </div>
-
-                  {session.session_duration_minutes && (
-                    <div className="mt-3 pt-3 border-t text-sm text-gray-500">
-                      Duration: {session.session_duration_minutes} minutes
-                    </div>
-                  )}
                 </div>
               );
             })}

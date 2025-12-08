@@ -11,6 +11,12 @@ export function formatDate(date: string | Date): string {
   return format(parsedDate, 'MMM d, yyyy HH:mm');
 }
 
+export function formatDateOnly(date: string | Date): string {
+  const parsedDate = typeof date === 'string' ? parseISO(date) : date;
+  if (!isValid(parsedDate)) return 'Invalid date';
+  return format(parsedDate, 'MMM d, yyyy');
+}
+
 export function formatRelativeTime(date: string | Date): string {
   const parsedDate = typeof date === 'string' ? parseISO(date) : date;
   if (!isValid(parsedDate)) return 'Invalid date';
