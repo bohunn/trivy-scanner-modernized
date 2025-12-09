@@ -62,10 +62,11 @@ export function SeverityHeatmap({ maxNamespaces = 10 }: SeverityHeatmapProps) {
 
   const handleCellClick = (namespace: string, severity: SeverityLevel) => {
     // Navigate to vulnerabilities page with filters
+    // Note: Status filter matches API query (open, triaged, accepted_risk)
     const params = new URLSearchParams({
       namespace,
       severity: severity.toUpperCase(),
-      status: 'open,triaged'
+      status: 'open,triaged,accepted_risk'
     });
     navigate(`/vulnerabilities?${params.toString()}`);
   };

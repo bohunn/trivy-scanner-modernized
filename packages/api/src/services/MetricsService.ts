@@ -221,17 +221,18 @@ export class MetricsService extends BaseRepository {
 
   /**
    * Get namespace comparison report
+   * Note: Uses same status filter as main dashboard (open, triaged, accepted_risk) for consistency
    */
   async getNamespaceComparisonReport(): Promise<any[]> {
     const report = await this.queryMany(
       `
       SELECT
         w.namespace,
-        COUNT(DISTINCT CASE WHEN vi.status IN ('open', 'triaged') THEN v.id END) as total_vulnerabilities,
-        COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' AND vi.status IN ('open', 'triaged') THEN v.id END) as critical,
-        COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' AND vi.status IN ('open', 'triaged') THEN v.id END) as high,
-        COUNT(DISTINCT CASE WHEN v.severity = 'MEDIUM' AND vi.status IN ('open', 'triaged') THEN v.id END) as medium,
-        COUNT(DISTINCT CASE WHEN v.severity = 'LOW' AND vi.status IN ('open', 'triaged') THEN v.id END) as low,
+        COUNT(DISTINCT CASE WHEN vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as total_vulnerabilities,
+        COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' AND vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as critical,
+        COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' AND vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as high,
+        COUNT(DISTINCT CASE WHEN v.severity = 'MEDIUM' AND vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as medium,
+        COUNT(DISTINCT CASE WHEN v.severity = 'LOW' AND vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as low,
         COUNT(DISTINCT CASE WHEN vi.status = 'resolved' THEN v.id END) as resolved,
         COUNT(DISTINCT CASE WHEN vi.status = 'open' OR vi.status IS NULL THEN v.id END) as open,
         ROUND(AVG(CASE
