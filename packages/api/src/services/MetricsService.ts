@@ -13,10 +13,29 @@ export class MetricsService extends BaseRepository {
   }
 
   /**
+   * Active vulnerability status filter - used consistently across dashboard queries
+   * Active = vulnerabilities that require attention (not resolved or false positive)
+   */
+  private static readonly ACTIVE_STATUSES = ['open', 'triaged', 'accepted_risk'];
+
+  /**
+   * Base query for active vulnerabilities with workload association
+   * This ensures consistency between pie chart and heatmap counts
+   */
+  private getActiveVulnerabilitiesBaseQuery(): string {
+    return `
+      FROM vulnerabilities v
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
+      WHERE vi.status IN ('open', 'triaged', 'accepted_risk')
+    `;
+  }
+
+  /**
    * Get dashboard metrics
    */
   async getDashboardMetrics(): Promise<DashboardMetrics> {
-    // Get vulnerability counts
+    // Get vulnerability counts - uses same base query as heatmap for consistency
     const vulnCounts = await this.queryOne<{
       total: string;
       critical: string;
@@ -33,14 +52,12 @@ export class MetricsService extends BaseRepository {
         COUNT(DISTINCT CASE WHEN v.severity = 'MEDIUM' THEN v.id END) as medium,
         COUNT(DISTINCT CASE WHEN v.severity = 'LOW' THEN v.id END) as low,
         COUNT(DISTINCT CASE WHEN v.severity = 'UNKNOWN' THEN v.id END) as unknown
-      FROM vulnerabilities v
-      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
-      WHERE vi.status IN ('open', 'triaged', 'accepted_risk')
+      ${this.getActiveVulnerabilitiesBaseQuery()}
       `,
       []
     );
 
-    // Get status counts
+    // Get status counts - includes workload join for consistency
     const statusCounts = await this.queryOne<{
       open: string;
       triaged: string;
@@ -56,7 +73,8 @@ export class MetricsService extends BaseRepository {
         COUNT(DISTINCT CASE WHEN vi.status = 'false_positive' THEN v.id END) as false_positive,
         COUNT(DISTINCT CASE WHEN vi.status = 'accepted_risk' THEN v.id END) as accepted_risk
       FROM vulnerabilities v
-      LEFT JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
       `,
       []
     );
@@ -164,6 +182,7 @@ export class MetricsService extends BaseRepository {
 
   /**
    * Get SLA metrics
+   * All queries include workload join for consistency with dashboard
    */
   async getSLAMetrics(): Promise<SLAMetrics> {
     const criticalSLA = await this.queryOne<{ compliant: string; total: string }>(
@@ -173,6 +192,7 @@ export class MetricsService extends BaseRepository {
         COUNT(*) as total
       FROM vulnerabilities v
       JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
       WHERE v.severity = 'CRITICAL'
         AND v.first_detected >= NOW() - INTERVAL '30 days'
       `,
@@ -186,12 +206,14 @@ export class MetricsService extends BaseRepository {
         COUNT(*) as total
       FROM vulnerabilities v
       JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
       WHERE v.severity = 'HIGH'
         AND v.first_detected >= NOW() - INTERVAL '30 days'
       `,
       []
     );
 
+    // Overdue counts only actionable items (open, triaged) - not accepted_risk
     const overdue = await this.queryOne<{ critical: string; high: string }>(
       `
       SELECT
@@ -199,6 +221,7 @@ export class MetricsService extends BaseRepository {
         COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' AND EXTRACT(EPOCH FROM (NOW() - v.first_detected)) / 86400 > 30 THEN v.id END) as high
       FROM vulnerabilities v
       JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
+      JOIN workloads w ON vi.workload_id = w.id
       WHERE vi.status IN ('open', 'triaged')
       `,
       []
@@ -220,29 +243,21 @@ export class MetricsService extends BaseRepository {
   }
 
   /**
-   * Get namespace comparison report
-   * Note: Uses same status filter as main dashboard (open, triaged, accepted_risk) for consistency
+   * Get namespace comparison report (heatmap data)
+   * Uses same base query as dashboard metrics for consistency
    */
   async getNamespaceComparisonReport(): Promise<any[]> {
     const report = await this.queryMany(
       `
       SELECT
         w.namespace,
-        COUNT(DISTINCT CASE WHEN vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as total_vulnerabilities,
-        COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' AND vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as critical,
-        COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' AND vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as high,
-        COUNT(DISTINCT CASE WHEN v.severity = 'MEDIUM' AND vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as medium,
-        COUNT(DISTINCT CASE WHEN v.severity = 'LOW' AND vi.status IN ('open', 'triaged', 'accepted_risk') THEN v.id END) as low,
-        COUNT(DISTINCT CASE WHEN vi.status = 'resolved' THEN v.id END) as resolved,
-        COUNT(DISTINCT CASE WHEN vi.status = 'open' OR vi.status IS NULL THEN v.id END) as open,
-        ROUND(AVG(CASE
-          WHEN vi.status = 'resolved' AND vi.resolved_at IS NOT NULL
-          THEN EXTRACT(EPOCH FROM (vi.resolved_at - v.first_detected)) / 86400
-          ELSE NULL
-        END), 2) as avg_resolution_days
-      FROM vulnerabilities v
-      JOIN vulnerability_instances vi ON v.id = vi.vulnerability_id
-      JOIN workloads w ON vi.workload_id = w.id
+        COUNT(DISTINCT v.id) as total_vulnerabilities,
+        COUNT(DISTINCT CASE WHEN v.severity = 'CRITICAL' THEN v.id END) as critical,
+        COUNT(DISTINCT CASE WHEN v.severity = 'HIGH' THEN v.id END) as high,
+        COUNT(DISTINCT CASE WHEN v.severity = 'MEDIUM' THEN v.id END) as medium,
+        COUNT(DISTINCT CASE WHEN v.severity = 'LOW' THEN v.id END) as low,
+        COUNT(DISTINCT CASE WHEN vi.status = 'open' THEN v.id END) as open
+      ${this.getActiveVulnerabilitiesBaseQuery()}
       GROUP BY w.namespace
       ORDER BY critical DESC, high DESC, medium DESC, low DESC
       `,

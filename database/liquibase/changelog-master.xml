@@ -46,4 +46,7 @@
     <!-- Migration 009: Add remediation_comments table -->
     <include file="changelogs/009-remediation-comments.xml" relativeToChangelogFile="true"/>
 
+    <!-- Migration 010: Enforce NOT NULL on vulnerability_instances foreign keys -->
+    <include file="changelogs/010-enforce-workload-foreign-keys.xml" relativeToChangelogFile="true"/>
+
 </databaseChangeLog>
