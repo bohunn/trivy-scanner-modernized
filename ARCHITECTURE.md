@@ -328,6 +328,5 @@ Each service has its own container:
 - [Express Documentation](https://expressjs.com/)
 
 ### Internal Guides
-- `INTERNAL.md` - Project guidelines for AI assistance
 - `README.md` - Setup and installation guide
 - `CONTRIBUTING.md` - Contribution guidelines (planned)
